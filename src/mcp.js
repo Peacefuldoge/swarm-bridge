@@ -16,6 +16,7 @@ function report(engine, id, offset = 0) {
       provider,
       model,
       workspace,
+      permission,
       branch,
       cwd,
       status,
@@ -32,6 +33,7 @@ function report(engine, id, offset = 0) {
       provider,
       model,
       workspace,
+      permission,
       branch,
       cwd,
       status,
@@ -89,7 +91,7 @@ export function mcp(engine, board) {
     );
     tool(
       'bridge_start',
-      'Run an authorized task tree. Each node needs title and either provider + prompt, children, or both. Children run first, then their reports go to the selected parent provider. Use provider antigravity with swarm:true ONLY when native Google Swarm was requested. Worktrees start from HEAD and are retained. Do not include credentials.',
+      'Run an authorized task tree. Each node needs title and either provider + prompt, children, or both. Children run first, then their reports go to the selected parent provider. Use provider antigravity with swarm:true ONLY when native Google Swarm was requested. Worktrees start from HEAD and are retained. Only with explicit workspace:worktree and user authorization, choose permission:edit-test for sandboxed edits and tests (Codex or Antigravity), accept-edits for Antigravity edits, or read-only for Codex. Omit for the normal client policy. Do not include credentials.',
       z.strictObject({ plan: planSchema }),
       async ({ plan }) => ({ id: await engine.start(plan), dashboard: board.url })
     );

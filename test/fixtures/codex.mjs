@@ -4,6 +4,10 @@ import { text } from 'node:stream/consumers';
 const args = process.argv.slice(2);
 const prompt = await text(process.stdin);
 assert.equal(args.at(-1), '-');
+assert.deepEqual(args.slice(0, 3), ['-a', 'never', 'exec']);
+if (process.platform === 'win32') assert.ok(args.includes('windows.sandbox="elevated"'));
+assert.equal(process.env.CODEX_APP_RUNTIME_CLI_PATH, undefined);
+assert.equal(process.env.CODEX_MCP_PARENT_PID, undefined);
 assert.ok(args.includes('--ignore-user-config'));
 assert.ok(args.includes('--no-subagents'));
 assert.equal(

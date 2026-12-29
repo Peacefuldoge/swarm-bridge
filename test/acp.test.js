@@ -244,3 +244,24 @@ test('permission replies cancelled on task or remote abort, selected reject_once
   );
   assert.equal(called, false);
 });
+
+test('worktree edit policies switch only the Antigravity session and preserve model selection', async (t) => {
+  const e = setup(t, 'modes');
+  for (const [permission, expected] of [
+    ['default', 'default'], ['accept-edits', 'accept-edits'], ['edit-test', 'auto'],
+  ]) {
+    const id = await e.start({ ...plan, workspace: 'worktree', permission, model: 'm2' });
+    const row = await read(e, id, 'succeeded');
+    assert.equal(row.output, expected + ' reply m2 ' + plan.prompt);
+    assert.equal(row.permission, permission);
+  }
+});
+test('unavailable or unconfirmed ACP modes fail before sending the task', async (t) => {
+  for (const mode of ['simple', 'unchanged-mode']) {
+    const e = setup(t, mode);
+    const id = await e.start({ ...plan, workspace: 'worktree', permission: 'edit-test' });
+    const row = await read(e, id, 'failed');
+    assert.equal(row.output, '');
+    assert.match(row.error, /配置/);
+  }
+});

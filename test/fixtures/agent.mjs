@@ -9,8 +9,13 @@ const write = (text, type = 'agent_message_chunk', sid) =>
   update({ sessionUpdate: type, content: { type: 'text', text } }, sid);
 let promptId;
 let model = 'm1';
+let access = 'default';
 let permissions;
 const config = () => [
+  ...(['modes', 'unchanged-mode'].includes(mode) ? [{
+    id: 'mode', category: 'mode', name: 'Mode', type: 'select', currentValue: access,
+    options: ['default', 'auto', 'accept-edits'].map((value) => ({ name: value, value })),
+  }] : []),
   {
     id: 'model',
     category: 'model',
@@ -47,11 +52,13 @@ for await (const line of createInterface({ input: process.stdin, crlfDelay: Infi
       });
     }
   } else if (method === 'session/set_config_option') {
-    model = params.value;
+    if (params.configId === 'model') model = params.value;
+    if (params.configId === 'mode' && mode === 'modes') access = params.value;
     ok({ configOptions: config() });
   } else if (method === 'session/prompt') {
     const text = params.prompt[0].text;
     promptId = id;
+    if (mode === 'modes') write(access + ' ');
     write('NEVER_FORWARD_THOUGHT', 'agent_thought_chunk');
     write('OTHER_SESSION', 'agent_message_chunk', 'foreign');
     update({

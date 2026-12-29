@@ -531,3 +531,39 @@ test('nested reports preserve every leaf and budget escaped content before hando
   assert.equal(reports.at(-1).result, 'token="[hidden]" FINAL');
   assert.doesNotMatch(JSON.stringify(e.snapshot()), /dummy/);
 });
+
+test('worktree permissions reject unsupported providers and implicit or shared paths atomically', async (t) => {
+  const e = engine(t, async () => assert.fail('invalid plan dispatched'));
+  const task = { ...job('edit', 'antigravity'), workspace: 'worktree', permission: 'edit-test' };
+  for (const patch of [
+    { workspace: 'project' }, { workspace: 'scratch' }, { workspace: 'auto' },
+    { provider: 'external' }, { permission: 'read-only' },
+    { permission: 'accept-edits', provider: 'codex' }, { permission: 'unrestricted' },
+  ]) {
+    await assert.rejects(e.start(group('batch', job('first'), { ...task, ...patch })));
+    assert.equal(e.tasks.size, 0);
+  }
+});
+
+test('a retained worktree must still point to its original branch before retry', { skip: !git }, async (t) => {
+  const project = temporaryProject(t);
+  const exec = (cwd, ...args) => execFileSync(git, ['-c', 'core.hooksPath=', ...args],
+    { cwd, windowsHide: true, stdio: 'pipe', timeout: 12000 });
+  exec(project, 'init', '-q', '--initial-branch=main');
+  exec(project, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+    '-c', 'commit.gpgSign=false', 'commit', '--allow-empty', '-m', 'seed');
+  let calls = 0;
+  const e = engine(t, async (ctx) => {
+    calls++;
+    assert.equal(ctx.permission, 'edit-test');
+    throw new Error('retry me');
+  }, { project, demo: false, timeoutMs: 20000 });
+  const id = await e.start({ ...job('write'), workspace: 'worktree', permission: 'edit-test' });
+  const task = await expectStatus(e, id, 'failed', 25000);
+  assert.equal(task.error, 'retry me');
+  exec(task.cwd, 'switch', '-c', 'unrelated');
+  e.retry(id);
+  await expectStatus(e, id, 'failed', 25000);
+  assert.match(task.error, /工作树位置或分支已改变/);
+  assert.equal(calls, 1);
+});

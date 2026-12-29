@@ -1,10 +1,13 @@
 import { createInterface } from 'node:readline';
+import { win } from './config.js';
 import { launch, scrub } from './process.js';
 
 export async function runCodex(ctx) {
   const { signal, provider, cwd, workspace, model, prompt } = ctx;
   signal.throwIfAborted();
+  const readOnly = workspace === 'project' || ctx.permission === 'read-only';
   const args = [
+    '-a', 'never', // Non-interactive exec must fail closed outside the sandbox.
     'exec',
     '--json',
     '--ephemeral',
@@ -13,12 +16,17 @@ export async function runCodex(ctx) {
     '--ignore-user-config',
     '--no-subagents',
     '--skip-git-repo-check',
+    // --ignore-user-config also skips the Windows sandbox backend selection.
+    ...(win ? ['-c', 'windows.sandbox="elevated"'] : []),
     '--sandbox',
-    workspace === 'project' ? 'read-only' : 'workspace-write',
+    readOnly ? 'read-only' : 'workspace-write',
   ];
   if (model) args.push('--model', model);
   // Pass task data on stdin, not on the process command line.
-  const child = launch(provider.command, [...(provider.args || []), ...args, '-'], cwd);
+  ctx.event('progress', 'Codex 沙箱 · ' + (readOnly ? 'read-only' : 'workspace-write'));
+  const child = launch(provider.command, [...(provider.args || []), ...args, '-'], cwd, {
+    standaloneCodex: true,
+  });
   const cancel = () => {
     void child.dispose(0);
   };

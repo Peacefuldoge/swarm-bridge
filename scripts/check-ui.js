@@ -87,6 +87,25 @@ try {
   await click('[data-mode=parallel]');
   await click('#summarize');
   await at('#name').fill('发布准备');
+  const first = at('#workers .agent-form').nth(0);
+  const second = at('#workers .agent-form').nth(1);
+  const workspace = (form) => form.locator('[name=workspace]');
+  const permissions = (form) => form.locator('[name=permission]');
+  assert.ok(await permissions(first).isDisabled());
+  await first.locator('[name=provider]').selectOption('antigravity');
+  await workspace(first).selectOption('worktree');
+  assert.equal(await permissions(first).inputValue(), 'default');
+  await permissions(first).selectOption('accept-edits');
+  await workspace(first).selectOption('project');
+  assert.ok(await permissions(first).isDisabled());
+  await workspace(first).selectOption('worktree');
+  assert.equal(await permissions(first).inputValue(), 'default');
+  await permissions(first).selectOption('edit-test');
+  await second.locator('[name=provider]').selectOption('codex');
+  await workspace(second).selectOption('worktree');
+  await permissions(second).selectOption('read-only');
+  assert.equal(await permissions(first).inputValue(), 'edit-test');
+  await size(320);
   const prompts = at('#workers textarea');
   await at('#workers input[name=label]').nth(0).fill('多端布局检查');
   await at('#workers input[name=label]').nth(1).fill('导出数据复核');
@@ -105,6 +124,11 @@ try {
   await size(1280, 780);
   await click('#launch');
   await at('.node').first().waitFor();
+  const submitted = [...engine.tasks.values()].filter((task) => task.parentId);
+  assert.deepEqual(submitted.map((task) => [task.provider, task.permission]), [
+    ['antigravity', 'edit-test'], ['codex', 'read-only'],
+  ]);
+
   await at('.node').nth(2).click();
   await at('[data-approve=yes]').waitFor();
   await at('.approval').getByText(/预览已截断/).waitFor();

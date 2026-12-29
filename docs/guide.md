@@ -21,6 +21,40 @@
 
 在 `bridge_read` 的 `nodes` 中查看哪个子项需要处理。按该子项 ID 可以直接读取其输出。若提交后未收到回执，请先检查 `bridge_status`，重复提交会启动新任务。MCP 工具不提供允许审批或替用户确认蜂群完成的操作。
 
+## 按任务授予工作树权限
+
+在 `bridge_start` 的 `plan` 中，给需要写入的节点明确指定 `workspace: "worktree"`。以下为参数示例，请按目标项目调整分工和测试命令。
+
+```json
+{
+  "plan": {
+    "title": "并行修复",
+    "children": [
+      {
+        "title": "适配器",
+        "provider": "codex",
+        "workspace": "worktree",
+        "permission": "edit-test",
+        "prompt": "检查 Codex 适配器的异常退出处理，修复发现的问题并运行 node --test test/codex.test.js。"
+      },
+      {
+        "title": "审批",
+        "provider": "antigravity",
+        "workspace": "worktree",
+        "permission": "edit-test",
+        "prompt": "检查 ACP 审批处理，补充边界测试并运行 node --test test/acp.test.js。"
+      }
+    ]
+  }
+}
+```
+
+- `edit-test` 对两个内置客户端可用。Codex 使用工作区写入沙箱，不请求沙箱外执行。Antigravity 使用 `--sandbox` 和会话级 `auto` 模式，由客户端判断哪些命令可以执行。无法切换到指定模式时任务会报错。只有明确要求原生蜂群时才加 `swarm: true`。
+- `read-only` 仅供 Codex 使用。`accept-edits` 仅供 Antigravity 使用，适合放行文件编辑、保留命令审批。省略 `permission` 或指定 `default` 沿用原策略。其他工作区请省略此字段。权限不从父项继承，重试沿用原选择并核对路径、仓库和分支。
+- 在 Windows 上，Bridge 启动独立 Codex 会话时移除父会话的桌面通信变量，并为 CLI 指定 `windows.sandbox="elevated"` 沙箱后端。工作区写入范围仍由沙箱限制。若本机未配置该后端，请先在 Codex 中完成 Windows 沙箱初始化。Bridge 不更改全局配置或自动批准 ACP 请求。
+- 需要安装依赖的项目，请在任务里给出你允许的初始化和测试命令。Git 工作树不复制主目录中被忽略的依赖或未提交内容。网络和安装命令可能受限。工作树隔离文件改动，仍共享 Git 元数据。
+- `bridge_read` 的节点包含 `permission`、`cwd`、`branch`。用 `git -C <工作树目录> status --short` 与 `git -C <工作树目录> diff` 核对改动。结果保留在各自工作树里，Bridge 不自动提交或合并。
+
 ## 启动与配置
 
 ```powershell

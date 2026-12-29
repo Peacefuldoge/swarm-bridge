@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { Engine } from '../src/engine.js';
 import { runCodex } from '../src/codex.js';
 
-function fixture(prompt, workspace = 'project', signal = AbortSignal.timeout(5000)) {
+function fixture(prompt, workspace = 'project', signal = AbortSignal.timeout(5000), permission) {
   let text = '';
   const args = [fileURLToPath(new URL('./fixtures/codex.mjs', import.meta.url))];
   const run = runCodex({
@@ -13,6 +13,7 @@ function fixture(prompt, workspace = 'project', signal = AbortSignal.timeout(500
     signal,
     model: 'fixture',
     workspace,
+    permission,
     prompt,
     session: (id) => assert.equal(id, 'hidden-id'),
     write: (s) => (text += s),
@@ -81,4 +82,17 @@ test('all failed commands block the parent and preserve the child response for i
   assert.match(child.output, /无法完成审查/);
   assert.equal(parent.status, 'blocked');
   assert.equal(parent.attempt, 0);
+});
+
+test('worktree read-only override keeps the CLI sandbox and detaches parent runtime IPC', async (t) => {
+  const key = 'CODEX_APP_RUNTIME_CLI_PATH';
+  const old = process.env[key];
+  process.env[key] = 'fixture-parent';
+  t.after(() => {
+    if (old == null) delete process.env[key];
+    else process.env[key] = old;
+  });
+  assert.equal(await fixture('restricted', 'worktree', undefined, 'read-only'), 'restricted');
+  assert.equal(await fixture('edit checked', 'worktree', undefined, 'edit-test'), 'edit checked');
+  assert.equal(process.env[key], 'fixture-parent');
 });

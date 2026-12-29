@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { checkPlan, childResults, combine, replySchema } from './plan.js';
-import { gitBase, checkout } from './workspace.js';
+import { gitBase, checkout, verifyWorktree } from './workspace.js';
 import { scrub } from './process.js';
 import { runCodex } from './codex.js';
 import { memberLabel } from './members.js';
@@ -91,6 +91,7 @@ export class Engine extends EventEmitter {
         model: p.model,
         swarm: !!p.swarm,
         workspace,
+        permission: p.permission || 'default',
         createdAt: Date.now(),
         events: [],
         approvals: [],
@@ -182,6 +183,10 @@ export class Engine extends EventEmitter {
         Object.assign(t, await checkout(this.config.project, t.id, t.base));
         this.record(t, 'progress', '已创建独立工作树 · ' + t.branch);
       }
+      if (t.workspace === 'worktree' && !this.config.demo) {
+        signal.throwIfAborted();
+        await verifyWorktree(this.config.project, t);
+      }
       if (t.workspace === 'scratch' && !this.config.demo && !t.cwd) {
         t.cwd = await mkdtemp(join(tmpdir(), 'swarm-' + t.id + '-'));
         this.record(t, 'progress', '已创建空白临时目录');
@@ -197,6 +202,7 @@ export class Engine extends EventEmitter {
         cwd: t.cwd,
         model: t.model,
         workspace: t.workspace,
+        permission: t.permission,
         swarm: t.swarm,
         provider: this.config.providers.get(t.provider),
         demoText: t.demoText,

@@ -123,7 +123,15 @@ test(
     assert.equal(hello.protocolVersion, '2025-06-18');
     send({ method: 'notifications/initialized' });
     const { tools } = await call('tools/list', {});
-    assert.ok(tools.some((t) => t.name === 'bridge_start' && t.inputSchema.properties.plan));
+    const plan = tools.find((t) => t.name === 'bridge_start').inputSchema.properties.plan;
+    assert.ok(plan.properties.permission.enum.includes('edit-test'));
+    assert.ok(plan.properties.children.items.properties.permission.enum.includes('read-only'));
+    const invalid = await call('tools/call', {
+      name: 'bridge_start',
+      arguments: { plan: { ...sample, provider: 'other', workspace: 'worktree', permission: 'edit-test' } },
+    });
+    assert.equal(invalid.isError, true);
+    assert.match(invalid.content[0].text, /工作树/);
     assert.ok(!tools.some((t) => /approve|finish/.test(t.name)));
     const invoke = async (name, args) => {
       const r = await call('tools/call', { name, arguments: args });
@@ -136,6 +144,7 @@ test(
     const { id } = await invoke('bridge_start', { plan: { ...sample, provider: 'other' } });
     const item = await invoke('bridge_read', { id, waitMs: 4500 });
     assert.equal(item.status, 'succeeded', JSON.stringify(item));
+    assert.equal(item.nodes[0].permission, 'default');
     assert.equal(item.output, 'reply m1 2 + 3');
     assert.equal((await fetch(status.dashboard + 'state', { headers })).status, 200);
     const bad = await call('tools/call', {

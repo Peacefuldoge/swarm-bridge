@@ -4,7 +4,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { win } from './config.js';
 
 // Never evaluate user prompts as shell syntax or treat workspace files as executables.
-export function launch(command, args, cwd) {
+export function launch(command, args, cwd, { standaloneCodex = false } = {}) {
   const env = { ...process.env };
   for (const key of Object.keys(env)) {
     if (
@@ -13,6 +13,14 @@ export function launch(command, args, cwd) {
       )
     )
       delete env[key];
+  }
+  if (standaloneCodex) {
+    // A fresh exec session cannot use the desktop parent's IPC handles.
+    // Keep authentication, enterprise policy and sandbox restrictions intact.
+    for (const key of Object.keys(env)) {
+      if (/^CODEX_(APP_RUNTIME_CLI_PATH|WINDOWS_REGISTERED_CORE|APP_TOOLS_PIPE_PATH|MCP_PARENT_BINDING|MCP_PARENT_PID|SESSION_ID|TOOL_CALL_ID)$/i.test(key))
+        delete env[key];
+    }
   }
   const proc = spawn(command, args, {
     cwd,

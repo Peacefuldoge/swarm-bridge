@@ -154,9 +154,20 @@ export async function runAcp(ctx, { probe = false } = {}) {
         model: model?.currentValue,
         models: model?.options?.flatMap((o) => o.options || [o]).map((o) => o.value),
         mode: mode?.currentValue,
+        modes: mode?.options?.flatMap((o) => o.options || [o]).map((o) => o.value),
       };
-    if (provider.id === 'antigravity' && mode && !['default', 'plan'].includes(mode.currentValue))
-      await select(agent, sid, mode, 'default');
+    if (provider.id === 'antigravity') {
+      // Use the vendor's sandbox and decision policy. Any remaining ACP
+      // requests still require a human decision on the dashboard.
+      const requested = { 'accept-edits': 'accept-edits', 'edit-test': 'auto' }[ctx.permission];
+      if (requested) {
+        if (ctx.workspace !== 'worktree') throw new Error('自动编辑需要独立工作树');
+        await select(agent, sid, mode, requested);
+        ctx.event('progress', 'Antigravity 已确认工作树权限 · ' + requested);
+      } else if (mode && !['default', 'plan'].includes(mode.currentValue)) {
+        await select(agent, sid, mode, 'default');
+      }
+    }
     if (ctx.model) await select(agent, sid, model, ctx.model);
     ctx.session(sid, ctx.model || model?.currentValue);
     if (ctx.swarm && !state.commands.includes('swarm'))

@@ -38,3 +38,16 @@ export async function checkout(project, id, base) {
   await git(project, ['worktree', 'add', '-b', branch, cwd, base]);
   return { cwd, branch };
 }
+
+// A retained worktree can move or be replaced between runs. Re-check both
+// its registered location and its own checkout before delegating writes.
+export async function verifyWorktree(project, task) {
+  const cwd = join(dirname(project), basename(project) + '.swarm-' + task.id);
+  const invalid = () => new Error('工作树位置或分支已改变，已停止派发，请核对后重试');
+  if (task.cwd !== cwd || task.branch !== 'swarm/' + task.id || (await realpath(cwd)) !== cwd)
+    throw invalid();
+  const branch = await git(cwd, ['symbolic-ref', '--short', 'HEAD']);
+  const common = async (dir) => realpath(await git(dir, ['rev-parse', '--path-format=absolute', '--git-common-dir']));
+  if (branch !== task.branch || !(await gitBase(cwd)) || (await common(cwd)) !== (await common(project)))
+    throw invalid();
+}

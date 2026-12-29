@@ -16,6 +16,7 @@ const fields = {
     .regex(/^[^\s\0-][^\r\n\0]*$/)
     .optional(),
   workspace: z.enum(['auto', 'project', 'worktree', 'scratch']).optional(),
+  permission: z.enum(['default', 'read-only', 'accept-edits', 'edit-test']).optional(),
   swarm: z.boolean().optional(),
 };
 // Bounded instead of recursive JSON Schema, for MCP clients without $ref support.
@@ -46,6 +47,14 @@ export function checkPlan(data, providers) {
   let count = 0;
   function walk(p) {
     if (++count > 24) throw new Error('单批最多 24 个任务节点');
+    if (p.permission !== undefined) {
+      if (p.workspace !== 'worktree' || !['codex', 'antigravity'].includes(p.provider))
+        throw new Error('任务权限仅适用于显式选择独立工作树的 Codex 或 Antigravity');
+      if (p.permission === 'read-only' && p.provider !== 'codex')
+        throw new Error('只读沙箱仅适用于 Codex');
+      if (p.permission === 'accept-edits' && p.provider !== 'antigravity')
+        throw new Error('自动编辑模式仅适用于 Antigravity');
+    }
     if (!p.provider) {
       if (!p.children?.length) throw new Error('请指定智能体或添加子任务');
       if (p.prompt || p.swarm || p.model) throw new Error('要在子任务完成后汇总，请指定父项智能体');

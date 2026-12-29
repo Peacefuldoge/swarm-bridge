@@ -146,6 +146,23 @@ function confirmAction(title, text, action, destructive = false) {
 let mode = 'single',
   submitting = false;
 const preferred = () => [...providers.values()].filter((p) => p.available);
+const accessOptions = {
+  codex: {
+    'edit-test': { label: '编辑并测试', hint: 'Codex 在工作区沙箱内编辑和运行命令，越权请求会失败。' },
+    'read-only': { label: '只读检查', hint: 'Codex 使用只读沙箱，无法写入工作树。' },
+  },
+  antigravity: {
+    default: { label: '按客户端设置询问', hint: '按本机 Antigravity 设置请求审批。' },
+    'accept-edits': { label: '允许编辑', hint: '允许工作区内编辑，命令仍按客户端设置审批。' },
+    'edit-test': { label: '编辑并测试', hint: 'Antigravity 自行判断安全命令并执行，其他操作仍可能请求审批。' },
+  },
+};
+function permissionLabel(t) {
+  if (t.workspace !== 'worktree') return '';
+  const key = t.provider === 'codex' && t.permission === 'default' ? 'edit-test' : t.permission;
+  return accessOptions[t.provider]?.[key]?.label;
+}
+
 function fieldset(role, provider, isSwarm = false) {
   const block = document.createElement('div');
   block.className = 'agent-form';
@@ -170,6 +187,9 @@ function fieldset(role, provider, isSwarm = false) {
       <label><span class="field">模型 <small>选填</small></span><input name="model" maxlength="120" placeholder="默认模型" autocomplete="off"></label>
       <label><span class="field">工作区</span><select name="workspace">
         <option value="auto">自动选择</option><option value="project">项目目录</option><option value="worktree">独立工作树</option><option value="scratch">临时空目录</option></select></label>
+      <label class="permission" hidden><span class="field">工作树权限</span>
+        <select name="permission" disabled></select>
+      </label>
     </div>
     <p class="hint"></p>
     <label class="check" hidden><input name="swarm" type="checkbox">使用 Antigravity 原生蜂群</label>
@@ -183,6 +203,22 @@ function fieldset(role, provider, isSwarm = false) {
   checkbox.checked = isSwarm;
   const hint = block.querySelector('.hint');
   const workspace = block.querySelector('select[name=workspace]');
+  const permission = block.querySelector('select[name=permission]');
+  function updatePermissions() {
+    const enabled = workspace.value === 'worktree' && Object.hasOwn(accessOptions, select.value);
+    permission.disabled = !enabled;
+    permission.parentElement.hidden = !enabled;
+    if (!enabled) {
+      permission.replaceChildren();
+      return;
+    }
+    // Never carry a more permissive choice across provider/workspace changes.
+    const options = accessOptions[select.value];
+    permission.replaceChildren(...Object.entries(options).map(([value, option]) =>
+      new Option(option.label, value)
+    ));
+  }
+  updatePermissions();
   function update() {
     const codex = select.value === 'codex';
     checkbox.parentElement.hidden = !worker || select.value !== 'antigravity';
@@ -196,11 +232,18 @@ function fieldset(role, provider, isSwarm = false) {
       workspace.value === 'project' ? allow : workspace.value === 'worktree' ? tree : codex ? allow : auto;
     if (workspace.value === 'scratch')
       hint.textContent = '创建独立的可写临时目录，不复制项目内容。适合纯文本并行任务，产物请及时另存。';
+    if (!permission.disabled) {
+      const rule = accessOptions[select.value][permission.value];
+      hint.textContent = '从 HEAD 创建独立工作树，不包含未提交改动。' + rule.hint;
+    }
     if (data.demo) hint.textContent = '仅模拟执行，不修改项目文件。';
     updateSwarmNotice();
   }
-  select.addEventListener('change', update);
-  workspace.addEventListener('change', update);
+  for (const field of [select, workspace]) field.addEventListener('change', () => {
+    updatePermissions();
+    update();
+  });
+  permission.addEventListener('change', update);
   checkbox.addEventListener('change', update);
   if (worker)
     block.querySelector('button').onclick = () => {
@@ -291,6 +334,7 @@ function readField(block) {
     prompt,
     provider,
     workspace: field('workspace').value,
+    ...(!field('permission').disabled ? { permission: field('permission').value } : {}),
     ...(model ? { model } : {}),
     ...(field('swarm').checked ? { swarm: true } : {}),
   };
@@ -455,6 +499,7 @@ function inspect(t) {
     ['模型', t.model],
     ['创建时间', clock(t.createdAt, true)],
     ['工作区', t.provider && workspaceName(t)],
+    ['工作树权限', permissionLabel(t)],
     ['目录', t.cwd],
     ['分支', t.branch],
     ['尝试次数', t.attempt > 1 && t.attempt],

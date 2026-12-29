@@ -6,6 +6,8 @@ import { join, dirname } from 'node:path';
 import { checkout, verifyWorktree, gitBase } from './workspace.js';
 import { locate } from './config.js';
 import { scrub } from './process.js';
+import { language, runTests } from './runners.js';
+export { language };
 
 const exec=promisify(execFile);
 const artifact=()=>randomBytes(6).toString('hex');
@@ -23,7 +25,7 @@ export function paths(files) {
   if(!Array.isArray(files)||!files.length||files.length>20)throw Error('需要 1–20 个明确的文件路径');
   const seen=new Set();
   for(const file of files){
-    if(typeof file!=='string'||file.length>180||!/\.(?:[cm]?[jt]sx?|json|css|html|md|py|txt)$/.test(file)
+    if(typeof file!=='string'||file.length>180||!/\.(?:[cm]?[jt]sx?|json|css|html|md|py|txt|rs|toml)$/.test(file)
       ||file.split('/').some(s=>!/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(s)||s.endsWith('.')||
         /^(?:con|nul|prn|aux|com\d|lpt\d)(?:\.|$)/i.test(s))
       ||seen.has(file.toLowerCase()))throw Error('路径不合法或重复');
@@ -57,36 +59,55 @@ async function snapshot(tree,files) {
   }
   return result;
 }
-async function tests(cwd,files,signal){
-  const env={};
-  const cleanLog=text=>scrub(text.replaceAll(cwd,'<worktree>').replaceAll(cwd.replaceAll('\\','/'),'<worktree>'),6000);
-  for(const key of ['SystemRoot','TEMP','TMP','TMPDIR','LANG'])if(process.env[key])env[key]=process.env[key];
-  const args=['--permission','--allow-fs-read='+cwd,'--test','--test-isolation=none','--test-reporter=tap',...files];
-  try{
-    const {stdout}=await exec(process.execPath,args,{cwd,env,signal,timeout:60000,windowsHide:true,maxBuffer:256000});
-    if(!/^# pass [1-9]\d*\s*$/m.test(stdout)||!/^# fail 0\s*$/m.test(stdout)||
-       /^# (?:skipped|todo|cancelled) [1-9]/m.test(stdout))throw Error('必须运行有效测试，不能跳过');
-    return {passed:true,log:cleanLog(stdout)};
-  }catch(e){
-    signal.throwIfAborted();
-    return {passed:false,log:cleanLog([e.stdout,e.stderr,e.message].filter(Boolean).join('\n'))};
-  }
-}
 
+export function inScope(file,scope){
+  try{paths([file]);}catch{return false;}
+  return Array.isArray(scope)&&scope.some(prefix=>prefix==='.'||file===prefix||file.startsWith(prefix+'/'))&&
+    !/(?:^|\/)(?:node_modules|target|dist|vendor|build|secrets?|credentials?|private|tokens?)(?:[./_-]|$)/i.test(file);
+}
+export async function explore(root,scope){
+  const project=await realpath(root);
+  const base=await gitBase(project);
+  if(!base)throw Error('未找到有效 Git 仓库');
+  const names=(await git(project,'ls-tree','-r','-z','--name-only',base)).split('\0').filter(f=>inScope(f,scope));
+  const index=names.slice(0,1500);
+  async function read(selected){
+    if(!Array.isArray(selected)||selected.length>8)throw Error('单次最多读取 8 个文件');
+    const data={};
+    for(const f of selected){
+      if(!index.includes(f))throw Error('越界读取 '+f);
+      const entry=await git(project,'ls-tree',base,'--',f);
+      if(!/^100(?:644|755) blob /.test(entry))throw Error('仅允许普通文件');
+      const size=Number(await git(project,'cat-file','-s',base+':'+f));
+      if(size>120000){data[f]='[大文件略过]';continue;}
+      const content=await git(project,'show',base+':'+f);
+      data[f]=content.includes('\0')?'[二进制略过]':scrub(content,6000);
+    }
+    return data;
+  }
+  return {project,base,index,read,truncated:index.length<names.length};
+}
 // The integration branch is created here, never inferred from the user's checkout.
-export async function repository(root,files,testFiles,signal){
+export async function repository(root,files,testFiles,signal,prior){
   paths(files);
   paths(testFiles);
-  if(!testFiles.every(f=>files.includes(f)&&/\.test\.[cm]?js$/.test(f)))throw Error('测试必须是范围内的 Node 测试文件');
+  for(const file of testFiles){if(!files.includes(file))throw Error('测试文件越界');language(file);}
   const project=await realpath(root);
   const base=await gitBase(project);
   if(!base)throw Error('需要有提交的 Git 仓库根目录');
+  if(prior&&(prior.project!==project||prior.base!==base))throw Error('恢复失败：仓库或基线已改变');
+  async function restore(ref){
+    if(!/^[0-9a-f]{12}$/.test(ref.id))throw Error('工作树编号错误');
+    const tree={id:ref.id,branch:'swarm/'+ref.id,cwd:join(dirname(project),project.split(/[\\/]/).pop()+'.swarm-'+ref.id),head:ref.head};
+    await clean(tree,project,ref.head);
+    return tree;
+  }
   const make=async()=>{
     signal.throwIfAborted();
     const id=artifact();
     return {id,...await checkout(project,id,base),head:base};
   };
-  const target=await make();
+  const target=prior?.target?await restore(prior.target):await make();
   const owners=new Map();
   const initial=await snapshot(target,files);
   const workers=new Map();
@@ -94,7 +115,7 @@ export async function repository(root,files,testFiles,signal){
   async function allocate(id,allowed){
     paths(allowed);
     if(workers.has(id)||allowed.some(f=>!files.includes(f)||owners.has(f)))throw Error('文件越界或所有权冲突');
-    const tree=await make();
+    const tree=prior?.workers?.[id]?await restore(prior.workers[id]):await make();
     workers.set(id,{tree,allowed});
     for(const f of allowed)owners.set(f,id);
     return tree.branch;
@@ -137,7 +158,7 @@ export async function repository(root,files,testFiles,signal){
     const diff=await git(tree.cwd,'diff','--no-ext-diff','--no-textconv',base,tree.head,'--',...files);
     if(diff.length>60000)throw Error('差异超出审查上限');
     const contents=await snapshot(tree,files);
-    const test=await tests(tree.cwd,testFiles,signal);
+    const test=await runTests(tree.cwd,testFiles,signal);
     await clean(tree,project,tree.head);
     if(test.passed)checked={...tree};
     return {sha:tree.head,branch:tree.branch,contents,diff,test};
@@ -154,5 +175,20 @@ export async function repository(root,files,testFiles,signal){
     checked=null;
     return {branch:target.branch,sha};
   }
-  return {base,target,initial,allocate,apply,candidate,merge};
+  function checkpoint(){
+    const ref=({id,head})=>({id,head});
+    return {base,project,target:ref(target),workers:Object.fromEntries([...workers].map(([id,w])=>[id,ref(w.tree)]))};
+  }
+  async function outputs(id){
+    const {tree,allowed}=workers.get(id);
+    await clean(tree,project,tree.head);
+    return snapshot(tree,allowed);
+  }
+  async function restoreCandidate(check){
+    const tree=await restore({id:check.branch.slice(6),head:check.sha});
+    if(check.test.passed)checked=tree;
+    return {sha:tree.head,branch:tree.branch,test:check.test,contents:await snapshot(tree,files),
+      diff:await git(tree.cwd,'diff','--no-ext-diff','--no-textconv',base,tree.head,'--',...files)};
+  }
+  return {base,target,initial,allocate,apply,candidate,merge,checkpoint,outputs,restoreCandidate};
 }

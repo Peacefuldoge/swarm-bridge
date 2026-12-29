@@ -24,6 +24,16 @@ test('ACP reuses one session, serializes prompts and closes permanently',async t
   await s.close();
   await assert.rejects(s.ask('gamma',signal),/关闭/);
 });
+test('source delivery preserves Python keywords while normal output is scrubbed',async t=>{
+  const raw=JSON.stringify({files:{'a.py':'with self.subTest(token=token):\n    pass'}});
+  for(const sourceFiles of [true,false]){
+    const s=resident({provider,sourceFiles});
+    t.after(()=>s.close());
+    const result=await s.ask(raw,AbortSignal.timeout(9000));
+    if(sourceFiles)assert.ok(result.endsWith(raw));
+    else assert.match(result,/\[hidden\]/);
+  }
+});
 test('shared archive persists only a public projection and survives reopening',async()=>{
   const dir=await mkdtemp(join(tmpdir(),'archive-'));
   const file=join(dir,'tasks.sqlite');

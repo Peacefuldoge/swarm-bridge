@@ -96,7 +96,7 @@ async function select(agent, sessionId, option, value) {
 export async function runAcp(ctx, { probe = false } = {}) {
   const { provider, signal, cwd } = ctx;
   signal.throwIfAborted();
-  const child = launch(provider.command, provider.args, cwd);
+  const child = launch(provider.command, provider.args, cwd, { electronNode:provider.electronNode });
   const { proc } = child;
   let sid,
     canClose = false,

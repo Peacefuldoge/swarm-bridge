@@ -84,7 +84,7 @@ async function codex(ctx) {
 }
 
 // A session is single-consumer. The owner closes it on completion, cancellation or timeout.
-export function resident({provider, model, effort, timeoutMs=180000, onSession=()=>{}}) {
+export function resident({provider, model, effort, timeoutMs=180000, onSession=()=>{},sourceFiles=false}) {
   const ctrl=new AbortController();
   let task, pending, wake, failure, output='';
   const stop = reason=>{
@@ -104,7 +104,8 @@ export function resident({provider, model, effort, timeoutMs=180000, onSession=(
           if(ctrl.signal.aborted) return null;
           if(!output.trim() || output.length>64000) throw Error('会话输出为空或过长');
           wake=Promise.withResolvers();
-          pending.resolve(scrub(output,64000));
+          // Never transform JSON-encoded source code with a free-text log filter.
+          pending.resolve(sourceFiles ? output : scrub(output,64000));
           output='';
           return wake.promise;
         }

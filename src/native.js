@@ -56,7 +56,7 @@ export function serveWorkstation(actions) {
       waitSeconds: z.int().min(0).max(25).optional(),
     }, true);
     tool('resume', 'Resume an interrupted or paused swarm in this same repository when the user requests it. May incur model charges.', { id: z.string().uuid() });
-    tool('panel', 'Show live swarm chart. Default inline MCP App. For Codex and Antigravity use side. Open read-only sideUrl in the native browser (Codex open_in_codex placement right). Never publish the URL. In DeepSeek show documentPath as a clickable Markdown file link. Use browser for full private local controls.', {
+    tool('panel', 'Show the interactive collaboration graph, directed messages, replay timeline and delivery checks. Default inline MCP App. For Codex and Antigravity use side. Open read-only sideUrl in the native browser (Codex open_in_codex placement right). Never publish the URL. In DeepSeek show documentPath as a clickable Markdown file link. Use browser for full private local controls.', {
       view:z.enum(['inline','side','browser']).optional().default('inline'),
     });
     return server;

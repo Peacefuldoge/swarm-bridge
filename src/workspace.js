@@ -20,12 +20,13 @@ async function git(cwd, args) {
   return result.stdout.trim();
 }
 
-export async function gitBase(project) {
+export async function gitBase(project, strict = false) {
   try {
     const top = await realpath(await git(project, ['rev-parse', '--show-toplevel']));
     if (top !== (await realpath(project))) return null;
     return await git(project, ['rev-parse', '--verify', 'HEAD^{commit}']);
-  } catch {
+  } catch (e) {
+    if (strict) throw e;
     return null;
   }
 }

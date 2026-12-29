@@ -140,7 +140,7 @@ export async function runAcp(ctx, { probe = false } = {}) {
     canClose = !!hello.agentCapabilities?.sessionCapabilities?.close;
     ctx.event('progress', 'ACP 已连接 · ' + (hello.agentInfo?.name || provider.name));
     signal.throwIfAborted();
-    const session = await agent.request('session/new', { cwd, mcpServers: [] });
+    const session = await agent.request('session/new', { cwd, mcpServers: ctx.mcpServers ?? [] });
     sid = session.sessionId;
     const options = session.configOptions || [];
     const model = options.find((o) => o.category === 'model' || o.id === 'model');

@@ -67,7 +67,7 @@ export function inScope(file,scope){
 }
 export async function explore(root,scope){
   const project=await realpath(root);
-  const base=await gitBase(project);
+  const base=await gitBase(project,true);
   if(!base)throw Error('未找到有效 Git 仓库');
   const names=(await git(project,'ls-tree','-r','-z','--name-only',base)).split('\0').filter(f=>inScope(f,scope));
   const index=names.slice(0,1500);
@@ -93,7 +93,7 @@ export async function repository(root,files,testFiles,signal,prior){
   paths(testFiles);
   for(const file of testFiles){if(!files.includes(file))throw Error('测试文件越界');language(file);}
   const project=await realpath(root);
-  const base=await gitBase(project);
+  const base=await gitBase(project,true);
   if(!base)throw Error('需要有提交的 Git 仓库根目录');
   if(prior&&(prior.project!==project||prior.base!==base))throw Error('恢复失败：仓库或基线已改变');
   async function restore(ref){

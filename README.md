@@ -6,17 +6,17 @@
 
 ![模拟数据下的任务树和交付内容](docs/dashboard.png)
 
-## v0.4.0 联合协作
+## v0.5.0 联合协作
 
-与 [Swarm Workstation](https://github.com/Peacefuldoge/swarm-workstation/tree/release/v0.4.0) 配套使用时，主控和成员在批次内保留各自的 ACP 会话或 Codex app-server 线程。工作台按收件人异步投递，使用 SQLite 保存任务和检查点，支持实时查看、暂停和恢复。原有 Bridge 任务树和 MCP 用法继续可用。
+与 [Swarm Workstation](https://github.com/Peacefuldoge/swarm-workstation/tree/release/v0.5.0) 配套使用时，主控和成员在批次内保留各自的 ACP 会话或 Codex app-server 线程。工作台按收件人异步投递，使用 SQLite 保存任务和检查点，支持实时查看、暂停和恢复。原有 Bridge 任务树和 MCP 用法继续可用。
 
 ### 从源码安装并启动联合工作台
 
 需要 Git、Node.js 22.16 或以上（含 npm 和内置 node:sqlite）、现代浏览器及所选厂商的客户端。npm ci 按锁文件安装 ACP SDK、MCP Server SDK 和 Zod。文字协作无需 Playwright、Python 或单独的数据库服务。
 
 ```sh
-git clone --branch release/v0.4.0 https://github.com/Peacefuldoge/swarm-bridge.git
-git clone --branch release/v0.4.0 https://github.com/Peacefuldoge/swarm-workstation.git
+git clone --branch release/v0.5.0 https://github.com/Peacefuldoge/swarm-bridge.git
+git clone --branch release/v0.5.0 https://github.com/Peacefuldoge/swarm-workstation.git
 cd swarm-bridge
 npm ci --omit=dev --ignore-scripts
 cd ../swarm-workstation
@@ -29,7 +29,21 @@ Windows 若限制 npm 脚本，请改用 npm.cmd。打开终端打印的私有�
 - Antigravity 需要支持 ACP 的 agy CLI，执行 agy login。Codex 需要支持 codex app-server --stdio 的 CLI，执行 codex login 并启动一次 Codex 生成模型缓存。
 - 本机 Qwen 等可设置 SWARM_LOCAL_URL，默认 http://127.0.0.1:11434/v1。需要兼容 /models 和 /chat/completions。
 
-### v0.4.0 自主规划和代码交付
+### 原生对话启动蜂群
+
+安装后在 Workstation 根目录按需要运行一次对应命令。以下命令绑定当前 Git 根目录，也可追加 `--root 目标仓库绝对路径`。默认授权当前仓库中支持的普通文本路径。可重复传入 `--scope src --scope tests` 缩小范围，`--max-members 3` 设置人数上限。
+
+```powershell
+node host/chat.mjs deepseek --register
+node host/chat.mjs antigravity --register
+node host/chat.mjs codex --register
+```
+
+DeepSeek 桌面版注册会备份已有配置并加入带标记的插件块。其余两条使用客户端自带的 MCP 注册命令，更新用户级 workstation 条目。重启相应客户端，在已绑定项目的新对话说「用 Workstation 启动蜂群，探索当前仓库，增加一个缓存模块并写测试，最多两名成员，完成审查和合并后报告结果」。按客户端提示核对权限。无需预先启动 HTTP 服务或编写任务文件。
+
+Bridge 的 src/native.js 提供 swarm_explore、swarm_start、swarm_status、swarm_resume 和 swarm_panel。原生主控可直接给出文件分工和依赖，或由同一客户端的新会话根据目标规划。Workstation 在本机自动打开实时面板。会话外部调用会产生费用，源码会发给模型，生成的测试会在本机执行。请使用可信仓库与隔离环境。[各客户端入口和权限边界](https://github.com/Peacefuldoge/swarm-workstation/tree/release/v0.5.0/host#原生对话)
+
+### v0.5.0 自主规划和代码交付
 
 在 Workstation 根目录选择一位主控。文字协作可运行 `node host/server.mjs --lead deepseek`、`node host/server.mjs --lead antigravity` 或 `node host/server.mjs --lead codex`。Workstation 管理客户端、调度和 SQLite。代码示例使用三个已登录的客户端、Python 3.10+、已配置提交身份的 Git 和 Node.js（推荐 26），会消耗模型额度。以下命令以旧版工作台为开发目标。
 
@@ -41,7 +55,7 @@ node host/server.mjs --code examples/validate-metrics.json ../validator-demo --l
 - 主控从授权路径选择源码，确定 1–8 名成员及依赖图。示例要求至少两名成员。改用另两位主控时，将 deepseek 换成 antigravity 或 codex。页面确认后才执行。
 - Bridge 的 src/delivery.js 固定 Git 基线，检查文件所有权、独立工作树和提交。src/runners.js 自动选择 Node、Python unittest 或 Cargo 离线测试。可用 SWARM_PYTHON 和 SWARM_CARGO 指定程序路径。Rust 还需要编译器、链接器与缓存好的依赖。生成的代码和构建脚本会在本机运行，请使用可信仓库及隔离环境。
 - 测试或审查未通过时按文件返工。仅将通过两项检查的同一提交快进合入专用集成分支。原分支保持不变，不自动推送。
-- 终端可改用 `node host/code.mjs --apply examples/validate-metrics.json ../validator-demo --pause-after work`，关闭工作台服务后通过 `node host/code.mjs --resume TASK_ID` 续作。保留原数据库、仓库和工作树。详情见[计划与续作](https://github.com/Peacefuldoge/swarm-workstation/tree/release/v0.4.0/host)。普通 serve、mcp 和 run 继续使用原有任务树规则。
+- 终端可改用 `node host/code.mjs --apply examples/validate-metrics.json ../validator-demo --pause-after work`，关闭工作台服务后通过 `node host/code.mjs --resume TASK_ID` 续作。保留原数据库、仓库和工作树。详情见[计划与续作](https://github.com/Peacefuldoge/swarm-workstation/tree/release/v0.5.0/host)。普通 serve、mcp 和 run 继续使用原有任务树规则。
 
 ### 统一历史记录
 
@@ -54,7 +68,7 @@ $env:SWARM_DB = Join-Path (Resolve-Path ../swarm-workstation) '.swarm-local/task
 node bin/bridge.js serve
 ```
 
-独立任务的历史记录仅包含公开标题、成员关系和状态摘要，不写入原始提示词、审批句柄和模型输出。该快照只供回放，不能恢复原进程。请保护数据库和本地访问地址。[工作台配置与联调测试](https://github.com/Peacefuldoge/swarm-workstation/tree/release/v0.4.0/host)
+独立任务的历史记录仅包含公开标题、成员关系和状态摘要，不写入原始提示词、审批句柄和模型输出。该快照只供回放，不能恢复原进程。请保护数据库和本地访问地址。[工作台配置与联调测试](https://github.com/Peacefuldoge/swarm-workstation/tree/release/v0.5.0/host)
 
 任务节点可指定 effort。ACP 按指定模型的 thought_level 或 reasoning_effort 选项校验，Codex CLI 传入 model_reasoning_effort。未指定时保留客户端默认值。
 
@@ -71,7 +85,7 @@ $swarm-bridge 让 Antigravity 原生蜂群检查解析器，让 Codex 检查错�
 **新机器安装**需要 Node.js 22.16+、Git 和 Codex CLI。先安装并登录 Codex 和 Antigravity CLI（`agy`），在可信的长期目录运行以下命令。
 
 ```sh
-git clone --branch release/v0.4.0 https://github.com/Peacefuldoge/swarm-bridge.git
+git clone --branch release/v0.5.0 https://github.com/Peacefuldoge/swarm-bridge.git
 cd swarm-bridge
 npm ci --omit=dev --ignore-scripts
 npm run install:skill

@@ -121,11 +121,14 @@ async function main() {
     return;
   }
   const engine = new Engine(cfg);
+  const stopArchive = process.env.SWARM_DB && !cfg.demo
+    ? (await import('../src/archive.js')).archive(engine, process.env.SWARM_DB) : null;
   const board = await web(engine);
   let transport, closing;
   function shutdown() {
     return (closing ??= (async () => {
       await Promise.allSettled([engine.stop(), board.close(), transport?.close()]);
+      stopArchive?.();
     })());
   }
   for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP'])

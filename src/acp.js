@@ -185,6 +185,12 @@ export async function runAcp(ctx, { probe = false } = {}) {
       signal.throwIfAborted();
       const res = await agent.request('session/prompt', { sessionId: sid, prompt: [{ type: 'text', text }] });
       if (res.stopReason !== 'end_turn') throw new Error('ACP 回合未完成 · ' + res.stopReason);
+      if (ctx.next && !ctx.swarm) {
+        state.receiving = false;
+        text = await ctx.next();
+        state.receiving = true;
+        continue;
+      }
       if (!ctx.swarm) break;
       // A coordinator can end its turn while workers are still working. Keep the session alive.
       ctx.event('progress', '协调器已回复，需核对原生蜂群结果');

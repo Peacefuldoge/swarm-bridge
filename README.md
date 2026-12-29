@@ -6,6 +6,44 @@
 
 ![模拟数据下的任务树和交付内容](docs/dashboard.png)
 
+## v0.2.0 联合协作
+
+与 [Swarm Workstation](https://github.com/Peacefuldoge/swarm-workstation/tree/release/v0.2.0) 配套使用时，主控和成员在批次内保留各自的 ACP 会话或 Codex app-server 线程。工作台按收件人异步投递，使用 SQLite 保存任务和检查点，支持实时查看、暂停和恢复。原有 Bridge 任务树和 MCP 用法继续可用。
+
+### 从源码安装并启动联合工作台
+
+需要 Git、Node.js 22.16 或以上（含 npm 和内置 node:sqlite）、现代浏览器及所选厂商的客户端。npm ci 按锁文件安装 ACP SDK、MCP Server SDK 和 Zod。生产环境无需 Playwright、Python 或单独的数据库服务。
+
+```sh
+git clone --branch release/v0.2.0 https://github.com/Peacefuldoge/swarm-bridge.git
+git clone --branch release/v0.2.0 https://github.com/Peacefuldoge/swarm-workstation.git
+cd swarm-bridge
+npm ci --omit=dev --ignore-scripts
+cd ../swarm-workstation
+node host/server.mjs
+```
+
+Windows 若限制 npm 脚本，请改用 npm.cmd。打开终端打印的私有地址，逐行检测并选择模型、思考强度，填写共同目标。按 Ctrl+C 关闭。两仓库不相邻时，把 SWARM_BRIDGE_HOME 设为 Bridge 仓库绝对路径。
+
+- DeepSeek Harness 需要带 ACP 的客户端。可用 SWARM_DSH_BIN 指定 CLI 的 lib/bin.js。账户登录请选择 deepseek-account 下的模型，deepseek-official 要求 API 密钥。
+- Antigravity 需要支持 ACP 的 agy CLI，执行 agy login。Codex 需要支持 codex app-server --stdio 的 CLI，执行 codex login 并启动一次 Codex 生成模型缓存。
+- 本机 Qwen 等可设置 SWARM_LOCAL_URL，默认 http://127.0.0.1:11434/v1。需要兼容 /models 和 /chat/completions。
+
+### 统一历史记录
+
+联合工作台默认将明文任务、消息和报告写入工作台仓库的 .swarm-local/tasks.sqlite。只允许一个工作台调度同一个库。暂停或重启后需手动继续，已确认的交付不会重跑，未确认的请求可能重复计费。恢复会建立新会话。
+
+独立 Bridge 的 serve、mcp、run 进程默认不归档。要将公开视图放进同一历史列表，在启动这些进程前配置 SWARM_DB，使用与工作台相同的绝对路径。例如在 Bridge 根目录下用 PowerShell 执行以下命令。
+
+```powershell
+$env:SWARM_DB = Join-Path (Resolve-Path ../swarm-workstation) '.swarm-local/tasks.sqlite'
+node bin/bridge.js serve
+```
+
+独立任务的历史记录仅包含公开标题、成员关系和状态摘要，不写入原始提示词、审批句柄和模型输出。该快照只供回放，不能恢复原进程。请保护数据库和本地访问地址。[工作台配置与联调测试](https://github.com/Peacefuldoge/swarm-workstation/tree/release/v0.2.0/host)
+
+任务节点可指定 effort。ACP 按指定模型的 thought_level 或 reasoning_effort 选项校验，Codex CLI 传入 model_reasoning_effort。未指定时保留客户端默认值。
+
 ## 开始使用
 
 ### 全局 Skill
@@ -19,7 +57,7 @@ $swarm-bridge 让 Antigravity 原生蜂群检查解析器，让 Codex 检查错�
 **新机器安装**需要 Node.js 22.16+、Git 和 Codex CLI。先安装并登录 Codex 和 Antigravity CLI（`agy`），在可信的长期目录运行以下命令。
 
 ```sh
-git clone https://github.com/Peacefuldoge/swarm-bridge.git
+git clone --branch release/v0.2.0 https://github.com/Peacefuldoge/swarm-bridge.git
 cd swarm-bridge
 npm ci --omit=dev --ignore-scripts
 npm run install:skill
@@ -102,14 +140,8 @@ Codex 独立工作树默认可编辑，项目目录继续只读。Antigravity �
 ## 使用边界
 
 - 控制台只监听本机随机端口，临时地址包含访问凭据。不要公开地址或转发端口。审批仅在控制台进行，一次授权只适用于一个请求，两分钟无响应会拒绝。超过预览长度的操作无法批准。取消任务或撤回请求会单独记录。
-- 桥接进程在内存保留本次任务，退出后任务和事件记录消失，Git 工作树及厂商自身记录可能保留。各会话独立调度，跨窗口并行写入同一项目时请显式选独立工作树。
+- 未启用归档时，桥接进程在内存保留本次任务，退出后任务和事件记录消失，Git 工作树及厂商自身记录可能保留。各会话独立调度，跨窗口并行写入同一项目时请显式选独立工作树。
 - 本地运行仍会向对应模型服务商发送任务和必要上下文。常见令牌格式会尝试隐藏，无法保证自动识别所有敏感数据。请避免输入密钥或把私密内容交给未授权的服务商。
 - 没有内置模型转发服务或私有接口。Node 直接对接 [ACP v1](https://agentclientprotocol.com/protocol/v1/overview) 和 [Google 官方 ACP](https://antigravity.google/docs/ide/extensions/acp/)。工作目录只决定起始位置，独立工作树和空目录也不能替代操作系统安全隔离。
 
 更完整的命令、第三方 ACP 配置、测试与故障排查见 [使用指南](docs/guide.md)。
-
-## 与独立工作台联合运行
-
-配合 [Swarm Workstation 联合协作入口](https://github.com/Peacefuldoge/swarm-workstation/tree/feature/federated-workstation/host)，可以在没有 Codex 主对话的情况下选择主控和成员。工作台在同一进程中调用本仓库的 Engine，按轮投递定向消息。原有 MCP 会话与独立工作台各自管理其批次。
-
-任务节点支持可选的 effort 字段。ACP 按指定模型的 thought_level 或 reasoning_effort 选项校验，用客户端回执确认切换。Codex 通过 model_reasoning_effort 传入，实际支持范围由 CLI 和账户决定。未指定时保留客户端默认值。原生蜂群的内部成员不因此获得新的消息接口。

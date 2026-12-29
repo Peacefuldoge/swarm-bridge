@@ -41,7 +41,7 @@ function publicTitle(task) {
 
 // Swarm Workstation v0.1 expects /root, non-empty, chronological event streams
 // and the oldest run first. Only logged handoffs can create a message edge.
-export function panelState({ tasks, demo }) {
+export function panelState({ tasks, demo, recent = 12 }) {
   const children = new Map();
   for (const task of tasks) {
     const parent = task.parentId ?? null;
@@ -50,7 +50,7 @@ export function panelState({ tasks, demo }) {
   }
   const roots = (children.get(null) || []).sort((a, b) => a.createdAt - b.createdAt);
   const runs = roots
-    .filter((task, i) => i >= roots.length - 12 || !terminal.has(task.status))
+    .filter((task, i) => i >= roots.length - recent || !terminal.has(task.status))
     .map((root) => {
       const agents = {};
       const events = [];

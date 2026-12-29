@@ -1,6 +1,6 @@
 {
   "name": "swarm-bridge",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Local task trees for Codex, Antigravity and ACP agents",
   "private": true,
   "type": "module",

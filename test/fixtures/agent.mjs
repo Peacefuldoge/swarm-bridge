@@ -9,9 +9,14 @@ const write = (text, type = 'agent_message_chunk', sid) =>
   update({ sessionUpdate: type, content: { type: 'text', text } }, sid);
 let promptId;
 let model = 'm1';
+let effort = 'low';
 let access = 'default';
 let permissions;
 const config = () => [
+  ...(mode === 'efforts' ? [{
+    id: 'reasoning_effort', type: 'select', name: 'Effort', category: 'thought_level', currentValue: effort,
+    options: (model === 'm1' ? ['low'] : ['low', 'high']).map(value => ({name:value,value})),
+  }] : []),
   ...(['modes', 'unchanged-mode'].includes(mode) ? [{
     id: 'mode', category: 'mode', name: 'Mode', type: 'select', currentValue: access,
     options: ['default', 'auto', 'accept-edits'].map((value) => ({ name: value, value })),
@@ -52,6 +57,7 @@ for await (const line of createInterface({ input: process.stdin, crlfDelay: Infi
       });
     }
   } else if (method === 'session/set_config_option') {
+    if (params.configId === 'reasoning_effort') effort = params.value;
     if (params.configId === 'model') model = params.value;
     if (params.configId === 'mode' && mode === 'modes') access = params.value;
     ok({ configOptions: config() });

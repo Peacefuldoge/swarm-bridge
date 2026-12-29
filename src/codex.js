@@ -21,6 +21,7 @@ export async function runCodex(ctx) {
     '--sandbox',
     readOnly ? 'read-only' : 'workspace-write',
   ];
+  if (ctx.effort) args.push('-c', 'model_reasoning_effort=' + JSON.stringify(ctx.effort));
   if (model) args.push('--model', model);
   // Pass task data on stdin, not on the process command line.
   ctx.event('progress', 'Codex 沙箱 · ' + (readOnly ? 'read-only' : 'workspace-write'));

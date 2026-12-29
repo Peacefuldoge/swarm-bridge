@@ -265,3 +265,14 @@ test('unavailable or unconfirmed ACP modes fail before sending the task', async 
     assert.match(row.error, /配置/);
   }
 });
+
+test('ACP effort options follow the chosen model and are validated at execution', async t => {
+  const engine = setup(t, 'efforts');
+  const provider = engine.config.providers.get('antigravity');
+  const probe = await runAcp({provider, model:'m2', cwd:process.cwd(),
+    signal:AbortSignal.timeout(7000), event(){}}, {probe:true});
+  assert.deepEqual(probe.efforts, ['low','high']);
+  await read(engine, await engine.start({...plan,model:'m2',effort:'high'}), 'succeeded');
+  const bad = await read(engine, await engine.start({...plan,model:'m1',effort:'high'}), 'failed');
+  assert.match(bad.error, /high/);
+});

@@ -17,6 +17,7 @@ const fields = {
     .optional(),
   workspace: z.enum(['auto', 'project', 'worktree', 'scratch']).optional(),
   permission: z.enum(['default', 'read-only', 'accept-edits', 'edit-test']).optional(),
+  effort: z.string().min(1).max(80).regex(/^[a-zA-Z0-9_.:-]+$/).optional(),
   swarm: z.boolean().optional(),
 };
 // Bounded instead of recursive JSON Schema, for MCP clients without $ref support.
@@ -57,7 +58,7 @@ export function checkPlan(data, providers) {
     }
     if (!p.provider) {
       if (!p.children?.length) throw new Error('请指定智能体或添加子任务');
-      if (p.prompt || p.swarm || p.model) throw new Error('要在子任务完成后汇总，请指定父项智能体');
+      if (p.prompt || p.swarm || p.model || p.effort) throw new Error('要在子任务完成后汇总，请指定父项智能体');
     } else {
       const provider = providers.get(p.provider);
       if (!provider?.available) throw new Error('智能体尚不可用 · ' + p.provider);

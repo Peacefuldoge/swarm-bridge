@@ -107,3 +107,9 @@ Codex 独立工作树默认可编辑，项目目录继续只读。Antigravity �
 - 没有内置模型转发服务或私有接口。Node 直接对接 [ACP v1](https://agentclientprotocol.com/protocol/v1/overview) 和 [Google 官方 ACP](https://antigravity.google/docs/ide/extensions/acp/)。工作目录只决定起始位置，独立工作树和空目录也不能替代操作系统安全隔离。
 
 更完整的命令、第三方 ACP 配置、测试与故障排查见 [使用指南](docs/guide.md)。
+
+## 与独立工作台联合运行
+
+配合 [Swarm Workstation 联合协作入口](https://github.com/Peacefuldoge/swarm-workstation/tree/feature/federated-workstation/host)，可以在没有 Codex 主对话的情况下选择主控和成员。工作台在同一进程中调用本仓库的 Engine，按轮投递定向消息。原有 MCP 会话与独立工作台各自管理其批次。
+
+任务节点支持可选的 effort 字段。ACP 按指定模型的 thought_level 或 reasoning_effort 选项校验，用客户端回执确认切换。Codex 通过 model_reasoning_effort 传入，实际支持范围由 CLI 和账户决定。未指定时保留客户端默认值。原生蜂群的内部成员不因此获得新的消息接口。

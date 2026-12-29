@@ -89,6 +89,7 @@ async function select(agent, sessionId, option, value) {
   const answer = await agent.request('session/set_config_option', { sessionId, configId: option.id, value });
   if (!answer.configOptions.some((o) => o.id === option.id && o.currentValue === value))
     throw new Error('智能体未确认配置 ' + option.id);
+  return answer.configOptions;
 }
 
 // A fresh stdio process for each leaf prevents session IDs and cancellation crossing jobs.
@@ -146,17 +147,7 @@ export async function runAcp(ctx, { probe = false } = {}) {
     const mode = options.find((o) => o.category === 'mode' || o.id === 'mode');
     if (ctx.swarm || probe)
       await Promise.race([commandsReady, sleep(3000, undefined, { signal, ref: false })]);
-    if (probe)
-      return {
-        agent: hello.agentInfo,
-        protocol: hello.protocolVersion,
-        swarm: state.commands.includes('swarm'),
-        model: model?.currentValue,
-        models: model?.options?.flatMap((o) => o.options || [o]).map((o) => o.value),
-        mode: mode?.currentValue,
-        modes: mode?.options?.flatMap((o) => o.options || [o]).map((o) => o.value),
-      };
-    if (provider.id === 'antigravity') {
+    if (!probe && provider.id === 'antigravity') {
       // Use the vendor's sandbox and decision policy. Any remaining ACP
       // requests still require a human decision on the dashboard.
       const requested = { 'accept-edits': 'accept-edits', 'edit-test': 'auto' }[ctx.permission];
@@ -168,7 +159,23 @@ export async function runAcp(ctx, { probe = false } = {}) {
         await select(agent, sid, mode, 'default');
       }
     }
-    if (ctx.model) await select(agent, sid, model, ctx.model);
+    // Effort is model-dependent. Re-read the advertised options after selection.
+    const selected = ctx.model ? await select(agent, sid, model, ctx.model) : undefined;
+    const effort = (selected || options).find((o) =>
+      o.type === 'select' && (o.category === 'thought_level' || o.id === 'reasoning_effort')
+    );
+    if (ctx.effort) await select(agent, sid, effort, ctx.effort);
+    if (probe)
+      return {
+        agent: hello.agentInfo,
+        protocol: hello.protocolVersion,
+        swarm: state.commands.includes('swarm'),
+        model: ctx.model || model?.currentValue,
+        efforts: effort?.options.flatMap((o) => o.options || [o]).map((o) => o.value).filter(Boolean) || [],
+        models: model?.options?.flatMap((o) => o.options || [o]).map((o) => o.value),
+        mode: mode?.currentValue,
+        modes: mode?.options?.flatMap((o) => o.options || [o]).map((o) => o.value),
+      };
     ctx.session(sid, ctx.model || model?.currentValue);
     if (ctx.swarm && !state.commands.includes('swarm'))
       throw new Error('当前 Antigravity 会话没有公布 /swarm。请检查版本、账户和组织设置。');

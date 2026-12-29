@@ -1,7 +1,7 @@
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
-import {mkdtemp,rm,cp} from 'node:fs/promises';
-import {basename,dirname,join} from 'node:path';
+import {mkdtemp,rm,cp,mkdir} from 'node:fs/promises';
+import {basename,dirname,join,isAbsolute} from 'node:path';
 import {tmpdir,homedir} from 'node:os';
 import {locate} from './config.js';
 import {scrub} from './process.js';
@@ -16,7 +16,11 @@ export async function runTests(cwd,files,signal){
   const env={};
   for(const key of ['SystemRoot','TEMP','TMP','TMPDIR','LANG'])if(process.env[key])env[key]=process.env[key];
   const results=[];
-  const scratch=await mkdtemp(join(tmpdir(),'swarm-check-'));
+  const parent=process.env.SWARM_TEST_TMPDIR||tmpdir();
+  if(!isAbsolute(parent))throw Error('SWARM_TEST_TMPDIR 需要绝对路径');
+  if(process.env.SWARM_TEST_TMPDIR)await mkdir(parent,{recursive:true,mode:0o700});
+  const scratch=await mkdtemp(join(parent,'swarm-check-'));
+  if(process.env.SWARM_TEST_TMPDIR)env.TEMP=env.TMP=env.TMPDIR=scratch;
   const copy=join(scratch,'project');
   async function run(kind,bin,args,dir,options,passed){
     signal.throwIfAborted();

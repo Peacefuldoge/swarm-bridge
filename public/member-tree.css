@@ -1,0 +1,36 @@
+/* Nested native swarms share the host's palette and node controls. */
+.sw-tree { padding: 18px 14px 4px; container-type: inline-size }
+.sw-tree .node { position: relative; transform: none; width: 100%; min-width: 0 }
+.sw-tree > .sw-branch > .node { display: flex; width: min(100%, 256px); margin: 0 auto }
+.sw-tree .sw-branch { min-width: 0; position: relative }
+.sw-children { position: relative; display: grid; gap: 12px; padding: 12px 0 0 18px }
+.sw-children::before, .sw-children > .sw-branch::before {
+  content: ""; position: absolute; left: 6px; border-left: 1px solid var(--connector);
+  top: 0; bottom: 0;
+}
+.sw-children::before { height: 12px }
+.sw-children > .sw-branch::before { left: -12px; bottom: -12px }
+.sw-children > .sw-branch:last-child::before { height: 34px }
+.sw-children > .sw-branch::after {
+  content: ""; position: absolute; left: -12px; top: 34px; width: 12px; border-top: 1px solid var(--connector)
+}
+.sw-tree .sw-member .node { height: 69px; gap: 4px; border-left: 3px solid var(--tone) }
+.sw-member .state.stop { color: var(--muted); background: var(--surface) }
+.sw-tree > .sw-branch > .sw-children { margin-left: max(0px, calc(50% - 120px)) }
+@container (min-width: 370px) {
+  .sw-tree > .sw-branch > .sw-children:has(> :nth-child(2):last-child) {
+    grid-template-columns: 1fr 1fr; margin: 0; padding: 30px 0 0;
+  }
+  .sw-tree > .sw-branch > .sw-children:has(> :nth-child(2):last-child)::before {
+    left: 50%; height: 15px;
+  }
+  .sw-tree > .sw-branch > .sw-children:has(> :nth-child(2):last-child) > .sw-branch::before {
+    left: 50%; top: -15px; bottom: auto; height: 15px;
+  }
+  .sw-tree > .sw-branch > .sw-children:has(> :nth-child(2):last-child) > .sw-branch::after {
+    top: -15px; left: 50%; width: calc(50% + 6px);
+  }
+  .sw-tree > .sw-branch > .sw-children:has(> :nth-child(2):last-child) > .sw-branch:last-child::after {
+    left: -6px;
+  }
+}

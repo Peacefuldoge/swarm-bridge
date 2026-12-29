@@ -63,19 +63,43 @@ for await (const line of createInterface({ input: process.stdin, crlfDelay: Infi
       rawInput: { data: 'HIDDEN_RAW' },
     });
     update({ sessionUpdate: 'tool_call_update', toolCallId: 'x', status: 'completed' });
+    if (mode === 'members') {
+      const add = {
+        sessionUpdate: 'tool_call', title: 'Run swarm', toolCallId: 'create',
+        rawInput: { action: 'add', name: 'preview', brief: 'PRIVATE_BRIEF' },
+        status: 'in_progress',
+      };
+      update({ ...add, status: 'completed' }, 'other');
+      update({ ...add, toolCallId: 'error', status: 'failed' });
+      update(add);
+      const done = { sessionUpdate: 'tool_call_update', toolCallId: 'create', status: 'completed' };
+      update(done);
+      update(done);
+      update({ ...add, toolCallId: 'second', status: 'completed',
+        rawInput: { action: 'add', name: 'api_key_demo' } });
+      update({ ...add, toolCallId: 'close', status: 'completed',
+        rawInput: { action: 'kill', name: 'preview' } });
+    }
     if (mode === 'permission') {
       permissions = [
         { optionId: 'forever', kind: 'allow_always', name: 'Always' },
         { optionId: 'no', kind: 'reject_once', name: 'No' },
       ];
       if (text !== 'permanent') permissions.push({ optionId: 'yes', kind: 'allow_once', name: 'Once' });
+      const previews = {
+        'exact-preview': { title: 'Confirm', command: 'a'.repeat(2000) },
+        'long-preview': { title: 'Confirm', command: 'a'.repeat(2000) + 'HIDDEN_TAIL' },
+        'expanded-preview': { title: 'Confirm', command: 'token=x '.repeat(220) },
+        'long-title': { title: 'T'.repeat(301), command: 'demo' },
+      };
+      const sample = Object.hasOwn(previews, text) ? previews[text] : { title: 'Confirm', command: 'demo' };
       send({
         method: 'session/request_permission',
         id: 700,
         params: {
           sessionId,
           options: permissions,
-          toolCall: { toolCallId: 'x', title: 'Confirm', rawInput: { command: 'demo', other: 'HIDDEN_RAW' } },
+          toolCall: { toolCallId: 'x', title: sample.title, rawInput: { command: sample.command, other: 'HIDDEN_RAW' } },
         },
       });
     } else if (mode === 'hang') {

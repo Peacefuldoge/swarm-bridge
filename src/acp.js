@@ -2,11 +2,28 @@ import { ClientApp, ndJsonStream, PROTOCOL_VERSION } from '@agentclientprotocol/
 import { Readable, Writable } from 'node:stream';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { launch, scrub } from './process.js';
+import { observeMember } from './members.js';
 import { version } from './config.js';
 
 const cancelled = { outcome: { outcome: 'cancelled' } };
+const TITLE_PREVIEW_LIMIT = 300;
+const DETAIL_PREVIEW_LIMIT = 2000;
+const TITLE_TRUNCATED = '…[已截断，禁止批准]';
+const DETAIL_TRUNCATED = '\n[预览已截断，存在不可见内容，禁止批准]';
 
-async function permission(ctx, { params, signal }) {
+function preview(value, limit, marker) {
+  const clean = scrub(value, limit + 1);
+  if (value.length <= limit && clean.length <= limit) return { text: clean, truncated: false };
+  let keep = Math.max(0, limit - marker.length);
+  if (keep > 0) {
+    const code = clean.charCodeAt(keep - 1);
+    if (code >= 0xd800 && code <= 0xdbff) keep--;
+  }
+  return { text: clean.slice(0, keep) + marker, truncated: true };
+}
+
+export async function permission(ctx, { params, signal }) {
+  if (ctx.signal?.aborted || signal?.aborted) return cancelled;
   const { options, toolCall } = params;
   const yes = options.find((o) => o.kind === 'allow_once');
   const no = options.find((o) => o.kind === 'reject_once');
@@ -18,15 +35,20 @@ async function permission(ctx, { params, signal }) {
       if (typeof input[k] === 'string') details.push(input[k]);
     }
   }
+  const title = preview(toolCall.title || '工具请求', TITLE_PREVIEW_LIMIT, TITLE_TRUNCATED);
+  const detail = preview(details.filter(Boolean).join('\n'), DETAIL_PREVIEW_LIMIT, DETAIL_TRUNCATED);
+  const canAllow = !!yes && !title.truncated && !detail.truncated;
   const allowed = await ctx.approve(
     {
-      title: scrub(toolCall.title || '工具请求', 300),
-      detail: scrub(details.filter(Boolean).join('\n'), 2000),
-      canAllow: !!yes,
+      title: title.text,
+      detail: detail.text,
+      truncated: title.truncated || detail.truncated,
+      canAllow,
     },
     signal
   );
-  const option = allowed ? yes : no;
+  if (ctx.signal?.aborted || signal?.aborted) return cancelled;
+  const option = canAllow && allowed ? yes : no;
   return option ? { outcome: { outcome: 'selected', optionId: option.optionId } } : cancelled;
 }
 
@@ -41,6 +63,7 @@ function observe(ctx, state, u) {
       break;
     case 'tool_call':
     case 'tool_call_update': {
+      observeMember(ctx, state, u);
       const name = u.title || u.name || state.tools.get(u.toolCallId) || u.kind || '工具';
       if (state.tools.size < 256) state.tools.set(u.toolCallId, scrub(name, 140));
       const label =

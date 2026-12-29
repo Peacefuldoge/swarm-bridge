@@ -7,9 +7,15 @@ import { web } from '../src/web.js';
 import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
 const engine = new Engine({ ...settings({ demo: true }), project: 'example/release-check' }, async (ctx) => {
-  if (ctx.prompt === 'pause') {
+  if (ctx.prompt === 'native-test') {
+    ctx.member('add', 'handoff');
+    ctx.member('add', 'privacy');
+    ctx.member('kill', 'handoff');
+    await ctx.review();
+  } else if (ctx.prompt === 'pause') {
     await sleep(6000, null, { signal: ctx.signal });
   } else if (ctx.prompt === 'challenge') {
+    await ctx.approve({ title: '预览测试', detail: '长操作', truncated: true, canAllow: false });
     const approved = await ctx.approve({
       id: 'pending',
       title: '<img onerror=alert(3)>',
@@ -101,6 +107,10 @@ try {
   await at('.node').first().waitFor();
   await at('.node').nth(2).click();
   await at('[data-approve=yes]').waitFor();
+  await at('.approval').getByText(/预览已截断/).waitFor();
+  assert.ok(await at('[data-approve=yes]').isDisabled());
+  await click('[data-approve=no]');
+  await at('.approval').getByText(/授权测试/).waitFor();
   await snap('approval');
   await size(375);
   await click('#mobile-attention');
@@ -175,6 +185,33 @@ try {
     assert.equal(await popup.evaluate(() => window.opener === null), true);
     await popup.locator('#connection').getByText('已连接').waitFor();
     await popup.locator('#board').waitFor();
+    popup.on('pageerror', (e) => issues.push(e.message));
+    await engine.start({
+      title: '成员层级',
+      children: [
+        { title: '协调器', provider: 'antigravity', swarm: true, prompt: 'native-test' },
+        { title: '检查', provider: 'codex', prompt: 'check' },
+      ],
+    });
+    await popup.locator('#refresh').click();
+    await popup.locator('.sw-member').getByText('handoff', { exact: true }).waitFor();
+    assert.equal(await popup.locator('.sw-member').count(), 2);
+    await popup.locator('.sw-member').getByText('已关闭').waitFor();
+    await popup.locator('.sw-member').getByText('已加入').waitFor();
+    await popup.locator('#refresh').click();
+    for (const width of [320, 540, 1280]) {
+      await popup.setViewportSize({ width, height: 820 });
+      await popup.locator('#graph').getByText('privacy', { exact: true }).click();
+      assert.equal(await popup.locator('#graph').evaluate((el) => el.scrollWidth <= el.clientWidth + 1), true);
+      assert.match(await popup.locator('#count').innerText(), /3 个任务节点 · 2 名原生成员/);
+      const leads = await popup.locator('.sw-member').evaluateAll((nodes) =>
+        nodes.map((node) => node.parentElement.parentElement.querySelector(':scope > .node .node-name').textContent)
+      );
+      assert.deepEqual(leads, ['协调器', '协调器']);
+    }
+    await popup.locator('#prev').click();
+    await popup.locator('#latest').click();
+    await popup.locator('.sw-member').getByText('已关闭').waitFor();
   }
   assert.deepEqual(issues, []);
   console.log('Browser checks passed. Workstation: ' + site.panel.available);

@@ -249,6 +249,7 @@ test('one-time permissions are scoped, expire on withdrawal, and cannot be repla
   e.approve(leaf.id, read.id, true);
   assert.throws(() => e.approve(leaf.id, read.id, true));
   remote.abort();
+  assert.match(leaf.events.at(-1).text, /撤回/);
   assert.throws(() => e.approve(leaf.id, withdrawn.id, true));
   assert.throws(() => e.approve(leaf.id, denied.id, true));
   assert.deepEqual(leaf.approvals, [denied]);
@@ -276,6 +277,7 @@ test('an unanswered permission is automatically denied at two minutes', async (t
   assert.throws(() => e.approve(id, request.id, true));
   await expectStatus(e, id, 'succeeded');
   assert.equal(decision, false);
+  assert.ok(e.get(id).events.some((event) => /审批超时/.test(event.text)));
   assert.deepEqual(e.get(id).approvals, []);
 });
 
@@ -496,3 +498,36 @@ test(
     assert.equal(readFileSync(seed(project), 'utf8'), 'uncommitted');
   }
 );
+
+test('group snapshots redact quoted tokens without breaking escaped JSON', async (t) => {
+  const e = engine(t, async (ctx) => ctx.write('token="dummy"'));
+  const id = await e.start(group('group', job('leaf')));
+  const task = await expectStatus(e, id, 'succeeded');
+  const output = e.snapshot().tasks.find((n) => n.id === id).output;
+  assert.equal(output, task.output);
+  assert.equal(JSON.parse(output)[0].result, 'token="[hidden]"');
+  assert.doesNotMatch(output, /dummy/);
+});
+
+test('nested reports preserve every leaf and budget escaped content before handoff', async (t) => {
+  let prompt;
+  const e = engine(t, async (ctx) => {
+    if (ctx.provider.id === 'antigravity') prompt = ctx.prompt;
+    else ctx.write(ctx.prompt === 'short' ? 'token="dummy" FINAL' : '"\n'.repeat(4000));
+  });
+  const long = Array.from({ length: 11 }, (_, i) => job('long' + i));
+  const id = await e.start({
+    ...job('summarize', 'antigravity'),
+    children: [group('outer', group('inner', ...long, job('short')))],
+  });
+  await expectStatus(e, id, 'succeeded');
+  const data = prompt.split('\n').at(-1);
+  assert.ok(data.length <= 24000);
+  const [outer] = JSON.parse(data);
+  assert.equal(outer.truncated, true);
+  const reports = outer.children[0].children;
+  assert.equal(reports.length, 12);
+  assert.ok(reports[0].truncated);
+  assert.equal(reports.at(-1).result, 'token="[hidden]" FINAL');
+  assert.doesNotMatch(JSON.stringify(e.snapshot()), /dummy/);
+});

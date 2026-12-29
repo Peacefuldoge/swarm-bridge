@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { Engine } from '../src/engine.js';
-import { runAcp } from '../src/acp.js';
+import { panelState } from '../src/panel.js';
+import { permission, runAcp } from '../src/acp.js';
 
 const fixture = fileURLToPath(new URL('./fixtures/agent.mjs', import.meta.url));
 const plan = { title: '中文', provider: 'antigravity', prompt: '算术 & echo fake' };
@@ -98,4 +99,148 @@ test('cancelling an ACP permission resolves the process without granting the req
   await read(e, id, 'cancelled');
   assert.equal(row.approvals.length, 0);
   assert.doesNotMatch(row.output, /selected yes/);
+  assert.ok(row.events.some((ev) => /取消审批/.test(ev.text)));
+  assert.ok(!row.events.some((ev) => /已拒绝/.test(ev.text)));
+});
+
+test('only completed native lifecycle calls create scoped, redacted, replayable members', async (t) => {
+  const e = setup(t, 'members');
+  const id = await e.start({ ...plan, swarm: true });
+  await read(e, id, 'review');
+  const snapshot = e.snapshot();
+  assert.equal(snapshot.tasks.length, 1);
+  const members = snapshot.tasks[0].members;
+  assert.deepEqual(members.map((m) => m.label), ['preview', '成员 2']);
+  assert.ok(members[0].closedAt >= members[0].joinedAt);
+  assert.equal(members[1].closedAt, undefined);
+  const [run] = panelState(snapshot).runs;
+  const nodes = Object.entries(run.agents).filter(([, n]) => n.native);
+  assert.equal(nodes.length, 2);
+  assert.equal(nodes[0][1].parent, '/root');
+  assert.deepEqual(run.events.filter((x) => x.who === nodes[0][0]).map((x) => x.kind), ['start', 'stop']);
+  assert.doesNotMatch(JSON.stringify(snapshot), /PRIVATE_BRIEF|api_key_demo/);
+  assert.doesNotMatch(JSON.stringify(run), /PRIVATE_BRIEF|api_key_demo|fixture-01/);
+  e.reply(id, null);
+  await read(e, id, 'succeeded');
+  assert.ok(e.get(id).members[1].sessionEndedAt);
+  const regular = await read(e, await e.start(plan), 'succeeded');
+  assert.equal(regular.members, undefined);
+});
+
+test('exact 2000-char permission preview remains approvable without truncation', async (t) => {
+  const e = setup(t, 'permission');
+  const id = await e.start({ ...plan, prompt: 'exact-preview' });
+  const row = await read(e, id, 'approval');
+  const req = row.approvals[0];
+  assert.equal(req.canAllow, true);
+  assert.equal(req.detail.length, 2000);
+  assert.equal(req.detail, 'a'.repeat(2000));
+  assert.doesNotMatch(req.detail, /已截断/);
+  e.approve(id, req.id, true);
+  await read(e, id, 'succeeded');
+  assert.equal(row.output, 'selected yes');
+});
+test('truncated permission preview marks truncation and disables approval', async (t) => {
+  const e = setup(t, 'permission');
+  const detailMarker = '\n[预览已截断，存在不可见内容，禁止批准]';
+  const titleMarker = '…[已截断，禁止批准]';
+  for (const [prompt, check] of [
+    [
+      'long-preview',
+      (req) => {
+        assert.ok(req.detail.length <= 2000);
+        assert.ok(req.detail.endsWith(detailMarker));
+        assert.doesNotMatch(req.detail, /HIDDEN_TAIL/);
+      },
+    ],
+    [
+      'expanded-preview',
+      (req) => {
+        assert.ok(req.detail.length <= 2000);
+        assert.ok(req.detail.endsWith(detailMarker));
+        assert.match(req.detail, /token=\[hidden\]/);
+      },
+    ],
+    [
+      'long-title',
+      (req) => {
+        assert.ok(req.title.length <= 300);
+        assert.ok(req.title.endsWith(titleMarker));
+      },
+    ],
+  ]) {
+    const id = await e.start({ ...plan, prompt });
+    const row = await read(e, id, 'approval');
+    const req = row.approvals[0];
+    assert.equal(req.canAllow, false);
+    assert.equal(req.truncated, true);
+    check(req);
+    assert.doesNotMatch(JSON.stringify(e.snapshot()), /HIDDEN_RAW/);
+    assert.throws(() => e.approve(id, req.id, true));
+    e.approve(id, req.id, false);
+    await read(e, id, 'succeeded');
+    assert.equal(row.output, 'selected no');
+  }
+});
+
+test('permission replies cancelled on task or remote abort, selected reject_once on explicit deny', async (t) => {
+  const params = {
+    options: [
+      { optionId: 'yes', kind: 'allow_once', name: 'Once' },
+      { optionId: 'no', kind: 'reject_once', name: 'No' },
+    ],
+    toolCall: { toolCallId: 'x', title: 'Confirm', rawInput: { command: 'demo' } },
+  };
+  let remote, outcome;
+  const p = { id: 'antigravity', name: 'Direct', kind: 'acp', available: true };
+  const e = new Engine(
+    { limit: 1, project: process.cwd(), providers: new Map([[p.id, p]]), demo: true, timeoutMs: 6000 },
+    async (ctx) => {
+      outcome = await permission(ctx, { params, signal: remote.signal });
+    }
+  );
+  t.after(() => e.stop());
+
+  remote = new AbortController();
+  outcome = undefined;
+  const taskCancelId = await e.start(plan);
+  await read(e, taskCancelId, 'approval');
+  e.cancel(taskCancelId);
+  await read(e, taskCancelId, 'cancelled');
+  assert.deepEqual(outcome, { outcome: { outcome: 'cancelled' } });
+
+  remote = new AbortController();
+  outcome = undefined;
+  const remoteCancelId = await e.start(plan);
+  const remoteRow = await read(e, remoteCancelId, 'approval');
+  remote.abort();
+  await read(e, remoteCancelId, 'succeeded');
+  assert.equal(remoteRow.approvals.length, 0);
+  assert.deepEqual(outcome, { outcome: { outcome: 'cancelled' } });
+
+  remote = new AbortController();
+  outcome = undefined;
+  const denyId = await e.start(plan);
+  const denyRow = await read(e, denyId, 'approval');
+  e.approve(denyId, denyRow.approvals[0].id, false);
+  await read(e, denyId, 'succeeded');
+  assert.deepEqual(outcome, { outcome: { outcome: 'selected', optionId: 'no' } });
+
+  let called = false;
+  const aborted = AbortSignal.abort();
+  assert.deepEqual(
+    await permission(
+      { signal: aborted, approve: async () => ((called = true), false) },
+      { params, signal: new AbortController().signal }
+    ),
+    { outcome: { outcome: 'cancelled' } }
+  );
+  assert.deepEqual(
+    await permission(
+      { signal: new AbortController().signal, approve: async () => ((called = true), false) },
+      { params, signal: aborted }
+    ),
+    { outcome: { outcome: 'cancelled' } }
+  );
+  assert.equal(called, false);
 });

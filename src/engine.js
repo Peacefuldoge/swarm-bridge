@@ -8,6 +8,7 @@ import { checkPlan, childResults, combine, replySchema } from './plan.js';
 import { gitBase, checkout } from './workspace.js';
 import { scrub } from './process.js';
 import { runCodex } from './codex.js';
+import { memberLabel } from './members.js';
 import { runAcp } from './acp.js';
 
 const id = () => randomBytes(6).toString('hex');
@@ -131,7 +132,7 @@ export class Engine extends EventEmitter {
         this.end(t, 'blocked', '存在失败或取消的子任务，已暂停汇总');
       else if (!t.provider) {
         for (const c of kids) this.record(c, 'handoff', '结果已汇入父任务');
-        const reports = childResults(kids);
+        const reports = childResults(kids, (c) => this.children(c));
         t.output = JSON.stringify(reports);
         t.truncated = reports.some((c) => c.truncated);
         this.end(t, 'succeeded', '子任务已全部完成');
@@ -174,6 +175,7 @@ export class Engine extends EventEmitter {
     const { signal } = slot.ctrl;
     const timeout = setTimeout(() => slot.ctrl.abort(new Error('任务超时')), this.config.timeoutMs);
     const alive = () => this.active.get(t.id) === slot && !signal.aborted;
+    const openMembers = new Map();
     let problem;
     try {
       if (t.workspace === 'worktree' && !this.config.demo && !t.branch) {
@@ -187,7 +189,7 @@ export class Engine extends EventEmitter {
       t.cwd ??= this.config.project;
       signal.throwIfAborted();
       const kids = this.children(t);
-      const prompt = combine(t.prompt, kids);
+      const prompt = combine(t.prompt, kids, (c) => this.children(c));
       for (const c of kids) this.record(c, 'handoff', '已将结果交给父任务');
       const ctx = {
         signal,
@@ -198,6 +200,22 @@ export class Engine extends EventEmitter {
         swarm: t.swarm,
         provider: this.config.providers.get(t.provider),
         demoText: t.demoText,
+        member: (action, name) => {
+          if (!alive() || !t.swarm || t.provider !== 'antigravity') return;
+          const members = (t.members ??= []);
+          const current = openMembers.get(name);
+          if (action === 'add' && !current && members.length < 64) {
+            const member = { label: memberLabel(name, members.length), joinedAt: Date.now(), joinSeq: this.version + 1 };
+            openMembers.set(name, member);
+            members.push(member);
+            this.record(t, 'progress', '原生成员加入 · ' + member.label);
+          } else if (action === 'kill' && current) {
+            current.closedAt = Date.now();
+            current.closeSeq = this.version + 1;
+            openMembers.delete(name);
+            this.record(t, 'progress', '原生成员关闭 · ' + current.label);
+          }
+        },
         event: (kind, text) => {
           if (alive()) this.record(t, kind, text);
         },
@@ -225,8 +243,12 @@ export class Engine extends EventEmitter {
       problem = e?.message || String(e) || '执行失败';
     } finally {
       clearTimeout(timeout);
+      for (const member of openMembers.values()) {
+        member.sessionEndedAt = Date.now();
+        member.closeSeq = this.version + 1;
+      }
       this.active.delete(t.id);
-      for (const pending of slot.pending.values()) pending(false);
+      for (const pending of slot.pending.values()) pending(false, '会话结束，取消审批');
       slot.respond?.(null);
       if (t.cancelRequested) this.end(t, 'cancelled', '已取消');
       else if (signal.aborted || problem) this.end(t, 'failed', signal.reason?.message || problem);
@@ -245,18 +267,18 @@ export class Engine extends EventEmitter {
       return Promise.resolve(false);
     const requestId = id();
     return new Promise((resolve) => {
-      const deny = () => finish(false);
-      const finish = (value) => {
+      const deny = () => finish(false, remoteSignal?.aborted ? '智能体已撤回请求' : '任务已中止，取消审批');
+      const finish = (value, reason) => {
         if (!slot.pending.delete(requestId)) return;
         remoteSignal?.removeEventListener('abort', deny);
         slot.ctrl.signal.removeEventListener('abort', deny);
         clearTimeout(timer);
         t.approvals = t.approvals.filter((a) => a.id !== requestId);
         if (!slot.pending.size && t.status === 'approval') t.status = slot.respond ? 'review' : 'running';
-        this.record(t, 'progress', value ? '已允许一次' : '已拒绝本次请求');
+        this.record(t, 'progress', reason || (value ? '已允许一次' : '已拒绝本次请求'));
         resolve(value);
       };
-      const timer = setTimeout(deny, 120000);
+      const timer = setTimeout(() => finish(false, '审批超时，已自动拒绝'), 120000);
       remoteSignal?.addEventListener('abort', deny, { once: true });
       slot.ctrl.signal.addEventListener('abort', deny, { once: true });
       slot.pending.set(requestId, finish);
@@ -269,6 +291,7 @@ export class Engine extends EventEmitter {
     const t = this.get(taskId);
     const req = t.approvals.find((a) => a.id === requestId);
     if (!req || t.status !== 'approval') throw new Error('审批已过期');
+    if (allow && req.truncated) throw new Error('预览不完整，无法批准');
     if (allow && !req.canAllow) throw new Error('智能体没有提供一次性授权选项');
     this.active.get(t.id).pending.get(requestId)(allow === true);
   }
@@ -368,7 +391,8 @@ export class Engine extends EventEmitter {
       tasks: [...this.tasks.values()].map(({ base, demoText, sessionId, cancelRequested, ...item }) => ({
         ...item,
         model: item.activeModel || item.model,
-        output: scrub(item.output, maxOutput + 40),
+        // Pure groups already contain field-redacted, serialized JSON.
+        output: item.provider ? scrub(item.output, maxOutput + 40) : item.output,
         prompt: scrub(item.prompt, 12000),
         title: scrub(item.title, 80),
       })),

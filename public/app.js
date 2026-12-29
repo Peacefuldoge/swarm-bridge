@@ -483,7 +483,7 @@ function inspect(t) {
       .map(
         (a) => `
     <section class="approval"><h3>等待审批 · ${esc(a.title)}</h3><pre>${esc(a.detail)}</pre>
-      <p>${a.canAllow ? '仅对这次操作生效。' : '智能体未提供单次允许选项。'}发起后 2 分钟未处理将自动拒绝。</p>
+      <p>${a.truncated ? '预览已截断，无法批准。请缩短操作或在原客户端核对。' : a.canAllow ? '仅对这次操作生效。' : '智能体未提供单次允许选项。'}发起后 2 分钟未处理将自动拒绝。</p>
       <div class="row">
         <button class="outline" data-approve="no" data-request="${esc(a.id)}" data-key="no-${esc(a.id)}">拒绝</button>
         <button class="primary" data-approve="yes" data-request="${esc(a.id)}" data-key="yes-${esc(a.id)}" ${a.canAllow ? '' : 'disabled'}>允许一次</button>

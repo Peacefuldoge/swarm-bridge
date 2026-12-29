@@ -70,6 +70,7 @@ export function panelState({ tasks, demo }) {
         agents[who] = {
           role,
           name: name + (task.swarm ? ' · Swarm' : ''),
+          parent,
           duty: parent ? '上级任务 · ' + agents[parent].role : '本批次的根任务',
         };
         let seq = task.events[0]?.seq ?? 0;
@@ -116,6 +117,24 @@ export function panelState({ tasks, demo }) {
             emit(at, ...summaries.get(kind), kind === 'handoff' ? parent : '');
           }
           if (kind !== 'handoff') last = kind;
+        }
+        if (task.swarm && task.provider === 'antigravity') {
+          for (const [i, member] of (task.members || []).entries()) {
+            const key = who + '/member-' + i;
+            agents[key] = {
+              role: member.label, name: '原生成员', native: true, parent: who,
+              detached: member.sessionEndedAt != null,
+              duty: '所属协调器 · ' + role + '。仅显示 ACP 确认的加入与关闭事件。',
+            };
+            const lifecycle = (t, kind, text, seq) => {
+              events.push({ t, seq: seq ?? 0, kind, text, who: key, to: '', source: 'summary' });
+              stages.push({ t, seq: seq ?? 0, label: text, detail: member.label });
+            };
+            lifecycle(member.joinedAt, 'start', '原生成员已加入', member.joinSeq);
+            if (member.closedAt != null) lifecycle(member.closedAt, 'stop', '原生成员已关闭', member.closeSeq);
+            else if (member.sessionEndedAt != null)
+              lifecycle(member.sessionEndedAt, 'stop', '协调会话结束，停止跟踪', member.closeSeq);
+          }
         }
         seq = 0;
         if (!started && task.startedAt != null) emit(task.startedAt, 'start', '开始执行任务');
@@ -178,12 +197,27 @@ function readAssets(directory) {
           .replace(/<h1>.*?<\/h1>/, '<h1>蜂群工作台 · Bridge</h1>')
           .replace(
             /(<section id="about"[^>]*>[\s\S]*?)<p>[\s\S]*?<\/p>\s*<p>[\s\S]*?<\/p>/,
-            '$1<p>只读展示 Swarm Bridge 任务树，每 2 秒刷新。节点代表任务，任务组不代表额外的智能体。</p>' +
+            '$1<p>只读展示 Swarm Bridge 任务树，每 2 秒刷新。原生成员按 ACP 的加入和关闭事件挂在协调器下，关闭不代表已交付。</p>' +
               '<p>仅显示任务标题、状态及父子交接摘要。不读取 Codex 会话，原文和审批请在主控制台查看。</p>'
           )
           .replaceAll('同伴直达', '子层交接')
           .replaceAll('主线程', '根任务');
-        const script = read('panel.js')
+        // Adapt only the copy served here. Leave the installed workstation untouched.
+        const extension = (file) => readFileSync(new URL('../public/' + file, import.meta.url), 'utf8');
+        let script = read('panel.js');
+        // v0.1 adapter. Other workstations still receive members in the standard
+        // agent/event format. Never install only half of the renderer.
+        if (script.includes('function draw(){') && script.includes('const peers=links.filter')) {
+          script = script
+            .replace("$('status').innerHTML=stateBadge(status[ROOT]);", (original) =>
+              "updateMemberCount(children);\n    " + original)
+            .replace("kindName[e.kind]||''", "elements[e.who]?.native ? '成员动态' : kindName[e.kind]||''")
+            .replaceAll('stateBadge(snap.status[k])', 'memberBadge(k)')
+            .replace('function draw(){', () => extension('member-tree.js') + '\n  function draw(){')
+            .replace('const peers=links.filter',
+              'if (keys.some(k=>elements[k].native)) return drawMemberTree(graph,keys,links);\n    const peers=links.filter');
+        }
+        script = script
           .replaceAll('等待本对话启动蜂群', '等待 Swarm Bridge 派发任务')
           .replaceAll('条直接通信', '条子层交接')
           .replaceAll('名子成员', '个子任务')
@@ -191,7 +225,7 @@ function readAssets(directory) {
         return new Map([
           ['', ['text/html', html]],
           ['panel.js', ['text/javascript', script]],
-          ['panel.css', ['text/css', read('panel.css')]],
+          ['panel.css', ['text/css', read('panel.css') + '\n' + extension('member-tree.css')]],
         ]);
       } catch {
         /* A missing or incomplete installation must not prevent startup. */

@@ -1,0 +1,10 @@
+node_modules/
+.runtime/
+.bridge/
+.env*
+*.log
+*.local.json
+coverage/
+test-results/
+.DS_Store
+Thumbs.db

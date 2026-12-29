@@ -1,0 +1,65 @@
+# Swarm Bridge
+
+从 Codex 调用本机 Antigravity、Codex CLI 或其他 ACP 智能体。可以让多个子项并行工作，等它们全部交付后，再交给指定的父项模型汇总。一个 Node 进程提供 MCP 工具和中文监控页，无需数据库或常驻服务。
+
+[开始使用](#开始使用) · [任务与工作区](#任务与工作区) · [接入其他智能体](docs/guide.md) · [验证记录](docs/verification.md)
+
+![模拟数据下的任务树和交付内容](docs/dashboard.png)
+
+## 开始使用
+
+**已经配置 MCP 的电脑**，在目标项目新开一个本地 Codex 对话，先试这一句。
+
+> 请用 swarm-bridge 的 bridge_status 核对当前目录，打开它返回的本机控制台。只检查连接，先不要发任务。
+
+确认项目正确后，可以直接说：
+
+> 用 swarm-bridge 在两个临时空目录并行派活。让 Antigravity 算 11+17，让 Codex 算 3×7。由 Codex 父任务读取两项结果并求和。全程不读项目文件，完成后告诉我结果和各项状态。
+
+预期两项分别返回 28、21，父项返回 49。以上会调用真实模型。允许启动任务的请求需要按 Codex 客户端提示处理。只读或非交互式宿主可能拒绝启动，仍可查看状态。
+
+**Windows 用户**也可直接双击 [demo.cmd](demo.cmd) 体验离线演示。要运行真实任务，双击 [start.cmd](start.cmd) 或将目标项目文件夹拖到该文件上。直接双击时以本仓库为工作区。关闭控制台窗口前先结束任务，正常退出用 Ctrl+C。
+
+**从源码安装**需要 Node.js 22.16 或更高版本。Git 用于创建独立工作树。运行前请确认项目和各个客户端的本地配置可信。
+
+```powershell
+npm ci --omit=dev --ignore-scripts
+node bin/bridge.js doctor
+node bin/bridge.js demo --open
+```
+
+- [Antigravity CLI](https://antigravity.google/docs/getting-started/?platform=windows) 需单独登录。运行 `agy login` 或使用 [登录入口](login-antigravity.cmd)。只装桌面版不一定有 `agy`。Windows 也能直接使用 `.runtime\agy.exe`。
+- [Codex CLI](https://learn.chatgpt.com/docs/cli) 需完成 `codex login`。Windows 还会尝试检测本机应用包中的 CLI。
+- `node bin/bridge.js doctor --probe` 会在工作目录创建并关闭 ACP 测试会话，列出实际模型和 `/swarm` 能力，不发送任务。客户端可能生成自己的配置或日志目录。
+- `node bin/bridge.js setup` 输出适合当前安装位置的 PowerShell 注册命令。确认路径后执行一次，在 Codex 中新开对话。已注册的机器无需重复操作。配置方式见 [OpenAI MCP 文档](https://learn.chatgpt.com/docs/extend/mcp)。
+
+**本机 MCP 采用绝对路径**。移动项目、切换 Node 安装或删除目录前，请先确认新的入口。移除登记只需 `codex mcp remove swarm-bridge`。这不会删除工作树、登录或项目文件。
+
+## 任务与工作区
+
+| 工作区 | 可见内容及并行规则 |
+|---|---|
+| 自动选择 | Codex 在项目目录只读。并行分支上的 ACP 任务在有提交的 Git 根目录使用独立工作树，否则排队访问项目。 |
+| 项目目录 | 共享当前目录，包含未提交内容。Codex 采用只读沙箱。ACP 按智能体自身权限运行，同一桥接进程把可能写入的访问串行化。 |
+| 独立工作树 | 从提交任务时的 HEAD 建立相邻目录与 `swarm/<任务 ID>` 分支，保留产物。Codex 用可写工作区。未提交的本地修改不在新树里。 |
+| 临时空目录 | 每项单独创建可写的系统临时目录，不复制项目。适合不依赖文件的并行分析，重要产物及时另存。 |
+
+- **单个任务**可选智能体和模型。留空使用客户端默认模型。
+- **并行协作**可启用父项汇总。子项全部成功才会执行父项。没有指定父项智能体时，只在本机整理结果。子项输出会交给所选父项模型，可能跨服务商。代码合并需单独审查和执行。
+- **原生蜂群**使用 Google 的 [`/swarm`](https://antigravity.google/docs/swarm/)。每个成员会使用额度。控制台显示协调器的公开消息与工具活动。协调器一轮回复后进入“待确认”，可追问成员进度。确认所有工作完成再点结束。桥接程序不会把成员的内部状态猜成任务节点。
+- **取消与重试**会处理整个选中分支。重试保留已成功的子项及已有工作区，重新执行未成功项。取消不撤销已经写入的文件或已消耗的额度。
+
+## 两个视图
+
+**Swarm Bridge 控制台**负责新建任务、查看任务树和时间线、单次审批、取消和重试。每个 MCP 进程拥有独立的任务列表。通过 `bridge_status` 打开对应地址。单独运行 `start.cmd` 会打开另一批任务。
+
+**蜂群工作台**可以在同一台电脑上直接复用 `%USERPROFILE%\Work\swarm-workstation` 或已安装的 `native-swarm` 技能。点击控制台右上角入口，打开独立的只读协作图。它使用桥接程序产生的状态、任务标题和交接摘要，不改动原项目，也不读取 Codex 聊天记录。Codex 原生工作台仍然独立跟踪当前对话的原生成员。
+
+## 使用边界
+
+- 控制台只监听本机随机端口，临时地址包含访问凭据。不要公开地址或转发端口。审批仅在控制台进行，一次授权只适用于一个请求，两分钟无响应会拒绝。
+- 桥接进程在内存保留本次任务，退出后任务和事件记录消失，Git 工作树及厂商自身记录可能保留。各会话独立调度，跨窗口并行写入同一项目时请显式选独立工作树。
+- 本地运行仍会向对应模型服务商发送任务和必要上下文。常见令牌格式会尝试隐藏，无法保证自动识别所有敏感数据。请避免输入密钥或把私密内容交给未授权的服务商。
+- 没有内置模型转发服务或私有接口。Node 直接对接 [ACP v1](https://agentclientprotocol.com/protocol/v1/overview) 和 [Google 官方 ACP](https://antigravity.google/docs/ide/extensions/acp/)。工作目录只决定起始位置，独立工作树和空目录也不能替代操作系统安全隔离。
+
+更完整的命令、第三方 ACP 配置、测试与故障排查见 [使用指南](docs/guide.md)。

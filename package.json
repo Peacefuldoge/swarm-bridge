@@ -1,0 +1,29 @@
+{
+  "name": "swarm-bridge",
+  "version": "0.1.0",
+  "description": "Local task trees for Codex, Antigravity and ACP agents",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "swarm-bridge": "./bin/bridge.js"
+  },
+  "engines": {
+    "node": ">=22.16.0"
+  },
+  "scripts": {
+    "start": "node bin/bridge.js serve",
+    "demo": "node bin/bridge.js demo",
+    "mcp": "node bin/bridge.js mcp",
+    "doctor": "node bin/bridge.js doctor",
+    "test:ui": "node scripts/check-ui.js",
+    "test": "node --test --test-concurrency=2 test/*.test.js"
+  },
+  "dependencies": {
+    "@agentclientprotocol/sdk": "2.16.1",
+    "@modelcontextprotocol/server": "2.6.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "playwright-core": "1.66.1"
+  }
+}

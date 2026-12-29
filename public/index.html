@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="light dark">
+  <title>Swarm Bridge · 协作台</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <button id="menu" class="plain icon-only" aria-controls="sidebar" aria-expanded="false" aria-label="打开任务列表" data-icon="menu"></button>
+    <div class="brand">
+      <svg viewBox="0 0 36 36" width="32" height="32" fill="none" aria-hidden="true">
+        <rect width="36" height="36" rx="10" fill="currentColor"/>
+        <path d="M8 21v-4c0-10 12-10 12 0v2c0 10 9 10 9 0v-4M28 15v4c0 10-12 10-12 0v-2c0-10-9-10-9 0v4" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>
+        <circle cx="8" cy="26" r="2" fill="#b7feeb"/><circle cx="28" cy="10" r="2" fill="#b7feeb"/>
+      </svg>
+      <span>Swarm Bridge</span>
+    </div>
+    <div class="path"><span data-icon="folder"></span><span id="project">项目</span></div>
+    <span class="spacer"></span>
+    <span id="demo" class="tag" hidden>演示</span>
+    <span class="connection" id="connection" role="status"><i></i><span>正在连接</span></span>
+    <button id="panel" class="outline" title="打开蜂群工作台" aria-label="打开蜂群工作台" disabled>
+      <span data-icon="nodes"></span><span>蜂群工作台</span><span data-icon="external"></span>
+    </button>
+    <button id="new" class="primary" aria-label="新建任务" title="新建任务" disabled><span data-icon="plus"></span><span>新建任务</span></button>
+  </header>
+  <div id="alert" role="alert" hidden></div>
+  <button id="mobile-attention" aria-live="polite" hidden></button>
+  <div class="layout">
+    <button id="backdrop" tabindex="-1" aria-label="收起列表" hidden></button>
+    <aside id="sidebar" aria-label="任务导航">
+      <div class="rail-head">
+        <h2>任务列表 <small id="count"></small></h2>
+        <button id="close-menu" class="plain icon-only" data-icon="close" aria-label="关闭任务列表"></button>
+      </div>
+      <div class="search">
+        <label><span data-icon="search"></span><input id="search" type="search" aria-label="搜索任务或智能体" placeholder="搜索任务" autocomplete="off"></label>
+        <select id="filter" aria-label="筛选任务">
+          <option value="all">全部</option>
+          <option value="active">进行中</option>
+          <option value="attention">待处理</option>
+          <option value="error">异常</option>
+          <option value="done">已完成</option>
+        </select>
+      </div>
+      <button id="attention" hidden></button>
+      <nav id="roots" aria-label="项目任务"></nav>
+      <div class="capacity">
+        <div class="row"><span data-icon="layers"></span>并发占用 <b id="slots">—</b></div>
+        <progress id="meter" value="0" max="1" aria-label="并发占用"></progress>
+      </div>
+      <section class="providers">
+        <div class="row"><h2>本机智能体</h2><small id="availability"></small></div>
+        <div id="agents"></div>
+        <p id="directory"></p>
+      </section>
+    </aside>
+    <main>
+      <div id="loading" role="status">正在读取任务…</div>
+      <section id="compose" class="canvas" hidden>
+        <div class="compose-inner">
+          <div class="heading">
+            <div>
+              <h1 id="compose-title">新建任务</h1>
+              <p id="compose-note">选择智能体，安排本次协作。</p>
+            </div>
+            <button id="return" class="outline" hidden><span data-icon="back"></span>返回任务</button>
+          </div>
+          <form id="plan" aria-labelledby="compose-title">
+            <div id="modes" role="group" aria-label="任务类型">
+              <button type="button" data-mode="single"><span data-icon="one"></span>单个任务</button>
+              <button type="button" data-mode="parallel"><span data-icon="split"></span>并行协作</button>
+              <button type="button" data-mode="swarm"><span data-icon="swarm"></span>原生蜂群</button>
+            </div>
+            <div class="plan-body">
+              <label class="field" for="name">任务名称 <small>选填</small></label>
+              <input id="name" autocomplete="off" maxlength="80" placeholder="留空时从任务描述生成">
+              <div id="single"></div>
+              <section id="parallel" hidden>
+                <div class="row workers-title"><h3>并行子任务 <small id="worker-count"></small></h3><button id="add" type="button" class="text"><span data-icon="plus"></span>添加子任务</button></div>
+                <div id="workers"></div>
+                <label class="check"><input type="checkbox" id="summarize">交给父任务汇总</label>
+                <p class="hint" id="aggregate-note">全部子任务成功后，文字结果和分支信息将发送给所选父任务模型，可能跨厂商传输。请勿包含敏感内容。代码需另行合并。</p>
+                <div id="collector" hidden></div>
+              </section>
+              <div id="swarm-note" class="notice" hidden>
+                <span data-icon="swarm"></span>
+                <div>通过 Antigravity 的 /swarm 发起。每个成员会单独使用额度。协调器回复后，请核对成员进度再确认完成。</div>
+              </div>
+              <p id="form-error" role="alert" hidden></p>
+            </div>
+            <footer>
+              <button class="plain" id="clear" type="button" title="清除本次草稿"><span data-icon="refresh"></span>重置</button>
+              <button id="launch" class="primary" type="submit"><span data-icon="play"></span><span>启动任务</span></button>
+            </footer>
+          </form>
+          <p class="hint" id="allocation"></p>
+        </div>
+      </section>
+      <section id="monitor" hidden>
+        <header class="task-head">
+          <div id="root-title"></div>
+          <div class="switch" aria-label="查看方式" role="group">
+            <button data-display="graph" aria-pressed="true"><span data-icon="split"></span>任务树</button>
+            <button data-display="timeline" aria-pressed="false"><span data-icon="timeline"></span>时间线</button>
+          </div>
+        </header>
+        <div class="monitor-body">
+          <div id="scene" class="canvas">
+            <div id="graph"></div>
+            <div id="timeline" hidden></div>
+          </div>
+          <section id="inspector" aria-labelledby="inspector-title">
+            <div class="row inspect-heading">
+              <h2 id="inspector-title">任务详情</h2>
+              <div id="actions" class="row"></div>
+            </div>
+            <div id="detail"></div>
+            <div id="approvals"></div>
+            <section id="review" hidden>
+              <h3>等待确认蜂群进度</h3>
+              <p>协调器已回复。请查看下方输出，确认所有成员交付后再结束。</p>
+              <form id="followup">
+                <textarea id="reply" rows="2" maxlength="12000" required placeholder="向协调器追问进度或补充要求" aria-label="追问协调器"></textarea>
+                <div class="row">
+                  <button type="submit" class="outline"><span data-icon="send"></span>追问</button>
+                  <button type="button" id="finish" class="primary"><span data-icon="check"></span>确认完成</button>
+                </div>
+              </form>
+            </section>
+            <div id="result"></div>
+            <section id="activity"></section>
+          </section>
+        </div>
+      </section>
+    </main>
+  </div>
+  <dialog id="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+    <form method="dialog">
+      <h2 id="confirm-title"></h2>
+      <p id="confirm-text"></p>
+      <div class="row">
+        <button value="no" class="outline" autofocus>返回</button>
+        <button value="yes" id="confirm-ok" class="primary">确认</button>
+      </div>
+    </form>
+  </dialog>
+  <div id="toast" role="status" hidden></div>
+</body>
+</html>

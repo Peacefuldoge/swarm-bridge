@@ -1,0 +1,9 @@
+{
+  "title": "独立计算与汇总",
+  "provider": "codex",
+  "prompt": "请仅根据两个子任务数字计算它们的和，给出一句话。不使用工具，不读写文件。",
+  "children": [
+    {"title": "第一组求和", "provider": "antigravity", "prompt": "计算 11+17，只返回数字，不使用工具，不读写文件。"},
+    {"title": "第二组求积", "provider": "codex", "prompt": "计算 3×7，只返回数字，不使用工具，不读写文件。"}
+  ]
+}

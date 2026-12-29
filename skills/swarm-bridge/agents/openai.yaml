@@ -1,0 +1,4 @@
+interface:
+  display_name: "Swarm Bridge · 跨厂商蜂群"
+  short_description: "让 Codex 与 Antigravity 并行协作，在蜂群工作台查看进度"
+  default_prompt: "使用 $swarm-bridge 检查当前项目，开启跨厂商蜂群并打开工作台，有具体任务时再派发。"

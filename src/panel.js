@@ -5,6 +5,7 @@ import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const digest = (value) => createHash('sha256').update(String(value)).digest('hex').slice(0, 24);
 const terminal = new Map([
@@ -178,6 +179,7 @@ function readAssets(directory) {
       ? [
           join(homedir(), 'Work', 'swarm-workstation'),
           join(process.env.CODEX_HOME || join(homedir(), '.codex'), 'skills', 'native-swarm'),
+          fileURLToPath(new URL('../.runtime/workstation/', import.meta.url)),
         ]
       : [directory];
   for (const root of candidates) {

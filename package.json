@@ -12,6 +12,7 @@
   },
   "scripts": {
     "start": "node bin/bridge.js serve",
+    "install:skill": "node scripts/install-skill.js",
     "demo": "node bin/bridge.js demo",
     "mcp": "node bin/bridge.js mcp",
     "doctor": "node bin/bridge.js doctor",

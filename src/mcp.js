@@ -90,6 +90,13 @@ export function mcp(engine, board) {
       true
     );
     tool(
+      'bridge_panel',
+      'Get or start the read-only local workstation for this MCP session. Open its private URL only for the user. No model calls or task creation.',
+      z.strictObject({}),
+      async () => ({ url: await board.panel.open() }),
+      true
+    );
+    tool(
       'bridge_start',
       'Run an authorized task tree. Each node needs title and either provider + prompt, children, or both. Children run first, then their reports go to the selected parent provider. Use provider antigravity with swarm:true ONLY when native Google Swarm was requested. Worktrees start from HEAD and are retained. Only with explicit workspace:worktree and user authorization, choose permission:edit-test for sandboxed edits and tests (Codex or Antigravity), accept-edits for Antigravity edits, or read-only for Codex. Omit for the normal client policy. Do not include credentials.',
       z.strictObject({ plan: planSchema }),

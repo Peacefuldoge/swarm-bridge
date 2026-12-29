@@ -8,6 +8,34 @@
 
 ## 开始使用
 
+### 全局 Skill
+
+在任意目标项目的新本地对话中输入 `$swarm-bridge`。它先检查两个客户端，打开本次会话的控制台和只读蜂群工作台。单独调用会进入待命状态，不调用模型。附上任务即可开始协作。
+
+```text
+$swarm-bridge 让 Antigravity 原生蜂群检查解析器，让 Codex 检查错误处理。各自在独立工作树中修改代码并运行相关测试，最后汇报结果，不合并。
+```
+
+**新机器安装**需要 Node.js 22.16+、Git 和 Codex CLI。先安装并登录 Codex 和 Antigravity CLI（`agy`），在可信的长期目录运行以下命令。
+
+```sh
+git clone https://github.com/Peacefuldoge/swarm-bridge.git
+cd swarm-bridge
+npm ci --omit=dev --ignore-scripts
+npm run install:skill
+node bin/bridge.js doctor
+```
+
+已有本仓库时从安装依赖开始。在 Windows PowerShell 中如 npm 脚本受限，使用 `npm.cmd`。完成后在目标项目新开本地 Codex 对话。也可以让另一台机器上的 Codex 执行安装。
+
+> 请从 https://github.com/Peacefuldoge/swarm-bridge 安装全局 swarm-bridge Skill 和 MCP，按 README 执行 install:skill，检查两个客户端及工作台，保留现有配置，不派发任务。
+
+- [技能源码](skills/swarm-bridge/SKILL.md)位于 `skills/swarm-bridge`。安装命令复制技能到 `$CODEX_HOME/skills`（默认 `~/.codex/skills`），注册缺失的 stdio MCP，保留匹配的登记。已有其他同名注册或手动编辑的技能时停止并提示。仅使用 Skill Installer 复制技能的方式需要自行准备 MCP 和工作台。
+- 优先复用本机工作台。缺少时从 [swarm-workstation v0.1.0](https://github.com/Peacefuldoge/swarm-workstation/tree/v0.1.0) 获取并校验三个静态文件，保存在仓库的 `.runtime/workstation`。不会安装或修改 `native-swarm`。
+- **更新**时在保留的仓库中依次运行 `git pull --ff-only`、`npm ci --omit=dev --ignore-scripts`、`npm run install:skill`。MCP 使用仓库绝对路径，保留该目录。卸载时移走技能目录，若不再使用 MCP，再运行 `codex mcp remove swarm-bridge`。
+
+### 其他启动方式
+
 **已经配置 MCP 的电脑**，在目标项目新开一个本地 Codex 对话，先试这一句。
 
 > 请用 swarm-bridge 的 bridge_status 核对当前目录，打开它返回的本机控制台。只检查连接，先不要发任务。

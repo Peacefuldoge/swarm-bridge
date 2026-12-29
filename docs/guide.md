@@ -13,6 +13,7 @@
 | MCP 工具 | 用途 |
 |---|---|
 | `bridge_status` | 列出项目、可用智能体、根任务和私有控制台地址。可用表示检测到了程序，登录请用 doctor 检查。 |
+| `bridge_panel` | 启动或复用本次 MCP 的只读工作台，返回本机私有 `url`。不创建任务，不代替控制台审批。 |
 | `bridge_start` | 提交参数 `{ "plan": ... }`，返回根任务 ID 与控制台地址。可从 [示例](../examples/review.json) 取 plan 内容。 |
 | `bridge_read` | 传入 `id`，可选 `waitMs` 为 0–25000。完成、审批、蜂群确认或超时都会返回。超时不会中断执行。每次读取当前节点至多 10000 个字符，按 `nextOffset` 继续。 |
 | `bridge_cancel` | 传入 `id`，从指定节点向下停止，不打断同级任务。 |
@@ -93,7 +94,7 @@ node bin/bridge.js setup --config "D:\Settings\agents.local.json"
 - 可选环境变量 `SWARM_CODEX` 和 `SWARM_AGY` 接受可信的绝对可执行文件路径。Windows 使用原生 `.exe`。JavaScript 入口可以显式指定 `node.exe`，将 JS 文件绝对路径和其他参数放入 `args`。不通过命令解释器执行任意字符串。
 - 定义新 provider 后，先完成对应客户端的登录。支持通过 stdio 使用 ACP v1 的智能体。桥接程序不提供文件系统、终端代理或自动 OAuth 流程。智能体必须能自行使用需要的工具。
 - 并发可设为 1–12，每次执行的超时可设为 5–86400 秒，包括同一执行中的审批和蜂群确认。等待子任务的父项不占槽位。
-- 工作台默认依次寻找当前用户的 `Work/swarm-workstation` 和 Codex 的 `skills/native-swarm`。路径可指向仓库、技能目录或 `assets/panel`。缺少资源时只关闭只读视图入口。它使用原项目的本地静态资源，不打包原代码。
+- 工作台默认依次寻找当前用户的 `Work/swarm-workstation`、Codex 的 `skills/native-swarm` 和安装器校验后保存的 `.runtime/workstation`。路径可指向仓库、技能目录或 `assets/panel`。缺少资源时只关闭只读视图入口。可在 Bridge 仓库运行 `npm run install:skill` 补齐默认工作台资源。
 - 只读工作台使用独立端口，连续十分钟无访问后停止，点入口可重开。关闭只读视图不会停止任务。
 
 ## 任务结构和工作树

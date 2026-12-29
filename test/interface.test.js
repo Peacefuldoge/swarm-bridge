@@ -83,10 +83,12 @@ test(
   { timeout: 15000 },
   async (t) => {
     const project = mkdtempSync(join(tmpdir(), 'swarm-mcp-'));
+    for (const name of ['index.html', 'panel.js', 'panel.css']) writeFileSync(join(project, name), 'test');
     const file = join(project, 'providers.json');
     writeFileSync(
       file,
       JSON.stringify({
+        panelDirectory: project,
         agents: { other: { name: 'Other', command: process.execPath, args: [fixture, 'simple'] } },
       })
     );
@@ -141,9 +143,19 @@ test(
     const status = await invoke('bridge_status', {});
     assert.equal(status.project, realpathSync.native(resolve(project)));
     assert.equal(status.providers.find((p) => p.id === 'other').available, true);
+    assert.equal(status.panelAvailable, true);
+    const { url } = await invoke('bridge_panel', {});
+    assert.notEqual(new URL(url).origin, new URL(status.dashboard).origin);
+    assert.equal((await invoke('bridge_panel', {})).url, url);
+    const view = async () => (await fetch(url + 'state', { headers: { 'X-Swarm-View': '1' } })).json();
+    assert.equal((await view()).waiting, true);
+    assert.deepEqual((await invoke('bridge_status', {})).roots, []);
     const { id } = await invoke('bridge_start', { plan: { ...sample, provider: 'other' } });
     const item = await invoke('bridge_read', { id, waitMs: 4500 });
     assert.equal(item.status, 'succeeded', JSON.stringify(item));
+    const { runs } = await view();
+    assert.equal(runs.length, 1);
+    assert.equal(runs[0].status, 'done');
     assert.equal(item.nodes[0].permission, 'default');
     assert.equal(item.output, 'reply m1 2 + 3');
     assert.equal((await fetch(status.dashboard + 'state', { headers })).status, 200);

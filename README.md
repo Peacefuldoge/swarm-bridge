@@ -6,19 +6,19 @@
 
 ![模拟数据下的任务树和交付内容](docs/dashboard.png)
 
-## v0.8.0 联合协作
+## v0.9.0 联合协作
 
-注册模式下启动与续作会返回实时只读工作台。主控可在原生浏览器打开，未连接时自动尝试系统浏览器。v0.7 及更早版本的常驻服务需重启一次，后续版本可在空闲时重新加载工作台。
+在三个客户端的前台对话里用自然语言启动或继续开发，Workstation 会请求在原生侧栏打开实时工作台。无需点击链接，不会超时启动系统浏览器。更新到本版时请完整重启客户端刷新工具声明。DeepSeek 需要按下方步骤重新注册一次来安装侧栏插件。
 
-与 [Swarm Workstation](https://github.com/Peacefuldoge/swarm-workstation/tree/release/v0.8.0) 配套使用时，主控和成员在批次内保留各自的 ACP 会话或 Codex app-server 线程。工作台按收件人异步投递，使用 SQLite 保存任务和检查点，支持实时查看、暂停和恢复。原有 Bridge 任务树和 MCP 用法继续可用。
+与 [Swarm Workstation](https://github.com/Peacefuldoge/swarm-workstation/tree/release/v0.9.0) 配套使用时，主控和成员在批次内保留各自的 ACP 会话或 Codex app-server 线程。工作台按收件人异步投递，使用 SQLite 保存任务和检查点，支持实时查看、暂停和恢复。原有 Bridge 任务树和 MCP 用法继续可用。
 
 ### 从源码安装并启动联合工作台
 
 需要 Git、Node.js 22.16 或以上（含 npm 和内置 node:sqlite）、现代浏览器及所选厂商的客户端。npm ci 按锁文件安装 ACP SDK、MCP Server SDK 和 Zod。文字协作无需 Playwright、Python 或单独的数据库服务。
 
 ```sh
-git clone --branch release/v0.8.0 https://github.com/Peacefuldoge/swarm-bridge.git
-git clone --branch release/v0.8.0 https://github.com/Peacefuldoge/swarm-workstation.git
+git clone --branch release/v0.9.0 https://github.com/Peacefuldoge/swarm-bridge.git
+git clone --branch release/v0.9.0 https://github.com/Peacefuldoge/swarm-workstation.git
 cd swarm-bridge
 npm ci --omit=dev --ignore-scripts
 cd ../swarm-workstation
@@ -44,11 +44,13 @@ node host/chat.mjs codex --register --allow-dir "$projects"
 
 重新打开客户端和目标仓库，在新对话里说「用 Workstation 识别当前 Git 项目，只报告基线和可用成员」。然后可说「用 Workstation 启动蜂群开发一个新功能，自己探索并分工，打开内嵌进度，测试和审查后合入专用分支」。不需要任务文件。用户级注册只接受授权目录下的仓库。可重复指定 --allow-dir，或保留 --root 单项目模式。
 
-Bridge 的 src/native.js 提供 swarm_explore、swarm_start、swarm_status、swarm_resume、swarm_panel。主动查询 MCP 工作区，并支持原生助手传入当前项目路径。支持 MCP Apps 的宿主可读取只读进度卡片。Codex 和 Antigravity 可使用侧栏浏览器，DeepSeek 可使用 HTML 文档预览。完整操作面板仍在本机浏览器。请勿转发本地链接。
+Bridge 的 `src/native.js` 提供 swarm_explore、swarm_start、swarm_status、swarm_resume、swarm_panel。主控可以使用 MCP 工作区或传入当前对话的项目路径。启动与续作返回 `panelAction` 和临时只读地址。Codex 和 Antigravity 主控调用内置浏览器，DeepSeek 的注册命令会把 Workstation 仓库中的本地插件链接到 desktop 配置，插件直接展开当前会话的侧栏。请保留本地仓库并完全退出再重新打开 DeepSeek Harness。
 
-[新机器完整安装与故障排查](https://github.com/Peacefuldoge/swarm-workstation/tree/release/v0.8.0) · [桌面实测](https://github.com/Peacefuldoge/swarm-workstation/blob/release/v0.8.0/docs/validation-v0.6.md)
+原生浏览器受客户端权限控制，后台对话可能排队。通过 `swarm_status.panel` 核对可见渲染的批次、阶段和事件数。关闭后可请求 `swarm_panel` 的 side 视图重开。支持 MCP Apps 的客户端也可按需请求 inline 视图。请勿转发本地地址。
 
-### v0.8.0 自主规划和代码交付
+[新机器完整安装与故障排查](https://github.com/Peacefuldoge/swarm-workstation/tree/release/v0.9.0) · [桌面实测](https://github.com/Peacefuldoge/swarm-workstation/blob/release/v0.9.0/docs/validation-v0.9.md)
+
+### v0.9.0 自主规划和代码交付
 
 在 Workstation 根目录选择一位主控。文字协作可运行 `node host/server.mjs --lead deepseek`、`node host/server.mjs --lead antigravity` 或 `node host/server.mjs --lead codex`。Workstation 管理客户端、调度和 SQLite。代码示例使用三个已登录的客户端、Python 3.10+、已配置提交身份的 Git 和 Node.js（推荐 26），会消耗模型额度。以下命令以旧版工作台为开发目标。
 
@@ -60,7 +62,7 @@ node host/server.mjs --code examples/validate-metrics.json ../validator-demo --l
 - 主控从授权路径选择源码，确定 1–8 名成员及依赖图。示例要求至少两名成员。改用另两位主控时，将 deepseek 换成 antigravity 或 codex。页面确认后才执行。
 - Bridge 的 src/delivery.js 固定 Git 基线，检查文件所有权、独立工作树和提交。src/runners.js 自动选择 Node、Python unittest 或 Cargo 离线测试。可用 SWARM_PYTHON 和 SWARM_CARGO 指定程序路径。Rust 还需要编译器、链接器与缓存好的依赖。生成的代码和构建脚本会在本机运行，请使用可信仓库及隔离环境。
 - 测试或审查未通过时按文件返工。仅将通过两项检查的同一提交快进合入专用集成分支。原分支保持不变，不自动推送。
-- 终端可改用 `node host/code.mjs --apply examples/validate-metrics.json ../validator-demo --pause-after work`，关闭工作台服务后通过 `node host/code.mjs --resume TASK_ID` 续作。保留原数据库、仓库和工作树。详情见[计划与续作](https://github.com/Peacefuldoge/swarm-workstation/tree/release/v0.8.0/host)。普通 serve、mcp 和 run 继续使用原有任务树规则。
+- 终端可改用 `node host/code.mjs --apply examples/validate-metrics.json ../validator-demo --pause-after work`，关闭工作台服务后通过 `node host/code.mjs --resume TASK_ID` 续作。保留原数据库、仓库和工作树。详情见[计划与续作](https://github.com/Peacefuldoge/swarm-workstation/tree/release/v0.9.0/host)。普通 serve、mcp 和 run 继续使用原有任务树规则。
 
 ### 统一历史记录
 
@@ -73,7 +75,7 @@ $env:SWARM_DB = Join-Path (Resolve-Path ../swarm-workstation) '.swarm-local/task
 node bin/bridge.js serve
 ```
 
-独立任务的历史记录仅包含公开标题、成员关系和状态摘要，不写入原始提示词、审批句柄和模型输出。该快照只供回放，不能恢复原进程。请保护数据库和本地访问地址。[工作台配置与联调测试](https://github.com/Peacefuldoge/swarm-workstation/tree/release/v0.8.0/host)
+独立任务的历史记录仅包含公开标题、成员关系和状态摘要，不写入原始提示词、审批句柄和模型输出。该快照只供回放，不能恢复原进程。请保护数据库和本地访问地址。[工作台配置与联调测试](https://github.com/Peacefuldoge/swarm-workstation/tree/release/v0.9.0/host)
 
 任务节点可指定 effort。ACP 按指定模型的 thought_level 或 reasoning_effort 选项校验，Codex CLI 传入 model_reasoning_effort。未指定时保留客户端默认值。
 
@@ -90,7 +92,7 @@ $swarm-bridge 让 Antigravity 原生蜂群检查解析器，让 Codex 检查错�
 **新机器安装**需要 Node.js 22.16+、Git 和 Codex CLI。先安装并登录 Codex 和 Antigravity CLI（`agy`），在可信的长期目录运行以下命令。
 
 ```sh
-git clone --branch release/v0.8.0 https://github.com/Peacefuldoge/swarm-bridge.git
+git clone --branch release/v0.9.0 https://github.com/Peacefuldoge/swarm-bridge.git
 cd swarm-bridge
 npm ci --omit=dev --ignore-scripts
 npm run install:skill
